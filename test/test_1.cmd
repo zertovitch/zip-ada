@@ -64,7 +64,10 @@ zip -Z bzip2 %2 $15_bzp2.tmp
 ren $15_bzp2.tmp $16_lzma.tmp
 7z a -mx -mm=LZMA %2.zip $16_lzma.tmp
 
-ren $16_lzma.tmp %1
+ren $16_lzma.tmp $17_ppmd.tmp
+7z a -mx -mm=PPMd %2.zip $17_ppmd.tmp
+
+ren $17_ppmd.tmp %1
 
 echo All! | unzipada -s tralala %2.zip
 
@@ -89,6 +92,7 @@ if exist $13_kzip.tmp fc /B %1 $13_kzip.tmp
 if exist $14_df64.tmp fc /B %1 $14_df64.tmp
 if exist $15_bzp2.tmp fc /B %1 $15_bzp2.tmp
 if exist $16_lzma.tmp fc /B %1 $16_lzma.tmp
+if exist $17_ppmd.tmp fc /B %1 $17_ppmd.tmp
 
 pause
 
