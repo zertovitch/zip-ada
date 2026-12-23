@@ -26,6 +26,7 @@ library project ZipAda_Lib is
    for Library_Interface use
       ("lz77",
        "lzma", "lzma.decoding", "lzma.encoding",
+       "ppmd8", "ppmd8.decoding", "ppmd8.encoding",
        "unzip", "unzip.streams",
        "zip", "zip.crc_crypto", "zip.create", "zip.compress", "zip.headers",
        "zip_streams");

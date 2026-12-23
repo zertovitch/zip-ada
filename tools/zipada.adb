@@ -253,6 +253,12 @@ procedure ZipAda is
             when '2'    => method := LZMA_2;
             when others => method := LZMA_3;
           end case;
+        elsif eX = "em" then
+          case opt (opt'First + 2) is
+            when '1'    => method := PPMd_1;
+            when '2'    => method := PPMd_2;
+            when others => method := PPMd_3;
+          end case;
         elsif eX = "ep" then
           case opt (opt'First + 2) is
             when '1'    => method := Preselection_1;
@@ -347,6 +353,7 @@ begin
     Put_Line ("          -edN   : ""Deflate"" method, ""dynamic"" compression, strength N = 0 .. 3");
     Put_Line ("          -ebN   : ""BZip2"" method, strength N = 1 .. 3");
     Put_Line ("          -elN   : ""LZMA"" method, strength N = 0 .. 3");
+    Put_Line ("          -emN   : ""PPMd"" method, strength N = 1 .. 3");
     Put_Line ("          -epN   : preselection of an appropriate method, strength N = 1 .. 2");
     New_Line;
     Put_Line ("      NB: default method is ""Deflate"", strength 1 (-ed1)");

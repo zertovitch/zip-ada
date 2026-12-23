@@ -114,6 +114,13 @@ package Zip.Compress is
      LZMA_for_WAV,
      LZMA_for_AU,
 
+     ------------
+     --  PPMd  --
+     ------------
+     PPMd_1,           --  Order 4,   1 MiB
+     PPMd_2,           --  Order 8,  16 MiB
+     PPMd_3,           --  Order 12, 64 MiB
+
      --------------------
      --  Multi-method  --
      --------------------
@@ -138,6 +145,8 @@ package Zip.Compress is
   subtype BZip2_Method is Compression_Method range BZip2_1 .. BZip2_3;
 
   subtype LZMA_Method is Compression_Method range LZMA_0 .. LZMA_for_AU;
+
+  subtype PPMd_Method is Compression_Method range PPMd_1 .. PPMd_3;
 
   subtype Multi_Method is Compression_Method range Preselection_1 .. Preselection_2;
 
@@ -196,6 +205,7 @@ private
      Deflation_Method => deflate,
      BZip2_Method     => bzip2_fmt,
      LZMA_Method      => lzma_fmt,
+     PPMd_Method      => ppmd,
      Multi_Method     => unknown);
 
   -----------------------------------

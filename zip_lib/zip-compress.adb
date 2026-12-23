@@ -29,7 +29,8 @@ with Zip.Create,
      Zip.Compress.Reduce,
      Zip.Compress.Deflate,
      Zip.Compress.BZip2_E,
-     Zip.Compress.LZMA_E;
+     Zip.Compress.LZMA_E,
+    Zip.Compress.PPMd_E;
 
 with Ada.Characters.Handling,
      Ada.Numerics.Discrete_Random,
@@ -214,6 +215,13 @@ package body Zip.Compress is
              actual_method,
              CRC, encrypt_pack, output_size, compression_ok);
           zip_type := Compression_format_code.lzma_code;
+
+        when PPMd_Method =>
+          Zip.Compress.PPMd_E
+            (input, output, input_size_known, input_size, feedback,
+             actual_method,
+             CRC, encrypt_pack, output_size, compression_ok);
+          zip_type := Compression_format_code.ppmd_code;
       end case;
       CRC := Final (CRC);
       --

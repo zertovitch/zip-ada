@@ -28,7 +28,7 @@
 --  NB: this is the MIT License, as found on the site
 --  http://www.opensource.org/licenses/mit-license.php
 
-with Zip.CRC_Crypto, UnZip.Decompress.Huffman, BZip2.Decoding, LZMA.Decoding, Shrink;
+with Zip.CRC_Crypto, UnZip.Decompress.Huffman, BZip2.Decoding, LZMA.Decoding, PPMd8.Decoding, Shrink;
 
 with Ada.Exceptions, Ada.Streams.Stream_IO, Ada.Text_IO, Interfaces;
 
@@ -149,6 +149,7 @@ package body UnZip.Decompress is
       procedure Inflate;
       procedure Bunzip2;      --  Nov-2009
       procedure LZMA_Decode;  --  Jun-2014
+      procedure PPMd_Decode;  --  Dec-2026
     end UnZ_Meth;
 
     procedure Process_feedback (new_bytes : Zip.Zip_64_Data_Size_Type) is
@@ -1939,6 +1940,35 @@ package body UnZip.Decompress is
             "LZMA error: " & Exception_Name (E) & " - " & Exception_Message (E);
       end LZMA_Decode;
 
+      --------[ Method: PPMd ]--------
+
+      procedure PPMd_Decode is
+        model : PPMd8.Model;
+        procedure Decode_Stream is
+          new PPMd8.Decoding (UnZ_IO.Read_Byte_Decrypted, Write_Single_Byte);
+        header, order, memory, restoration : Natural;
+      begin
+        header := Natural (UnZ_IO.Read_Byte_Decrypted);
+        header := header + 256 * Natural (UnZ_IO.Read_Byte_Decrypted);
+        order       := header mod 16 + 1;
+        memory      := (header / 16) mod 256 + 1;
+        restoration := header / 4096;
+        if order < 2 or else restoration > 1 then
+          raise UnZip.Unsupported_method with "PPMd: unsupported parameters";
+        end if;
+        PPMd8.Create (model, order, memory, PPMd8.Restoration_Method'Val (restoration));
+        Decode_Stream (model);
+        PPMd8.Destroy (model);
+        UnZ_IO.Flush (UnZ_Glob.slide_index);
+      exception
+        when E : PPMd8.PPMd_Error =>
+          PPMd8.Destroy (model);
+          raise Zip.Archive_corrupted with "PPMd error: " & Exception_Message (E);
+        when others =>
+          PPMd8.Destroy (model);
+          raise;
+      end PPMd_Decode;
+
     end UnZ_Meth;
 
     procedure Process_descriptor (dd : out Zip.Headers.Data_Descriptor) is
@@ -2036,6 +2066,7 @@ package body UnZip.Decompress is
           UnZ_Meth.Inflate;
         when Zip.bzip2_fmt  => UnZ_Meth.Bunzip2;
         when Zip.lzma_fmt  => UnZ_Meth.LZMA_Decode;
+        when Zip.ppmd      => UnZ_Meth.PPMd_Decode;
         when others =>
           raise Unsupported_method with
             "Format/method " & Image (format) &
