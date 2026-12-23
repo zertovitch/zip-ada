@@ -22,7 +22,7 @@
 
 --  Legal licensing note:
 
---  Copyright (c) 2007 .. 2025 Gautier de Montmollin
+--  Copyright (c) 2007 .. 2026 Gautier de Montmollin
 --  SWITZERLAND
 
 --  Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -160,8 +160,9 @@ package Zip.Compress is
   type Data_Content_Type is
     (neutral,     --  No clue about what kind of data
      source_code,
-     text_formatted_text_or_dna,
-     text_data,
+     text_or_formatted_text,
+     data_as_text,
+     dna,
      JPEG,
      ARW_RW2,     --  Raw digital camera image
      ORF_CR2,     --  Raw digital camera image
