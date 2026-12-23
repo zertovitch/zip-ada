@@ -178,6 +178,10 @@ begin
     Process_Archive   (+".." & Directory_Separator & "zipada -el1", +"$mth_zal1", action);
     Process_Archive   (+".." & Directory_Separator & "zipada -el2", +"$mth_zal2", action);
     Process_Archive   (+".." & Directory_Separator & "zipada -el3", +"$mth_zal3", action);
+    --  PPMd
+    Process_Archive   (+".." & Directory_Separator & "zipada -em1", +"$mth_zam1", action);
+    Process_Archive   (+".." & Directory_Separator & "zipada -em2", +"$mth_zam2", action);
+    Process_Archive   (+".." & Directory_Separator & "zipada -em3", +"$mth_zam3", action);
     --  Multi-Format
     Process_Archive   (+".." & Directory_Separator & "zipada -ep1", +"$mth_zap1", action);
     Process_Archive   (+".." & Directory_Separator & "zipada -ep2", +"$mth_zap2", action);

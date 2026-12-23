@@ -47,6 +47,7 @@ procedure Bench is
      BZip2_1_2,
      BZip2_3,
      BZip2_External,
+     PPMd,
      PPMd_External,
      LZMA_7z,
      LZMA_1_2,
@@ -79,6 +80,7 @@ procedure Bench is
       elsif Argument (a) = "lzma3" then
         cat_set (LZMA_3) := True;
       elsif Argument (a) = "ppmd" then
+        cat_set (PPMd) := True;
         cat_set (PPMd_External) := True;
       elsif Argument (a) = "deflate" then
         cat_set (Deflate) := True;
@@ -146,16 +148,19 @@ begin
     Shell_Execute (+"7z a -tzip -mm=deflate -mfb=258 -mpass=15 -mmc=10000 ../bench_" & bn & "_7z_deflate *");
     Shell_Execute (+"advzip -a -4 ../bench_" & bn & "_zopfli.zip *");
   end if;
-  if cat_set (BZip2_External) then
-    Timing (+"zip -9 -Z bzip2                    ../bench_" & bn & "_iz_bzip2_9 *");
-    Timing (+"7z a -tzip -mm=BZip2:d=900k:pass=7 ../bench_" & bn & "_7z_bzip2_9 *");
-  end if;
   if cat_set (BZip2_1_2) then
     Shell_Execute (za & " -eb1 ../bench_" & bn & "_bzip2_1 *");
     Shell_Execute (za & " -eb2 ../bench_" & bn & "_bzip2_2 *");
   end if;
   if cat_set (BZip2_3) then
     Shell_Execute (za & " -eb3 ../bench_" & bn & "_bzip2_3 *");
+  end if;
+  if cat_set (BZip2_External) then
+    Timing (+"zip -9 -Z bzip2                    ../bench_" & bn & "_iz_bzip2_9 *");
+    Timing (+"7z a -tzip -mm=BZip2:d=900k:pass=7 ../bench_" & bn & "_7z_bzip2_9 *");
+  end if;
+  if cat_set (PPMd) then
+    Shell_Execute (za & " -em3 ../bench_" & bn & "_ppmd_3 *");
   end if;
   if cat_set (PPMd_External) then
     Timing (+"7z a -tzip -mmt1 -mm=PPMd -mx9 ../bench_" & bn & "_7z_ppmd_mx9 *");
