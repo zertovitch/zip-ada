@@ -13,31 +13,31 @@
 
 with Zip;
 
-package Rezip_lib is
+package Rezip_Lib is
 
-  type Zip_format_set is private;
+  type Zip_Format_Set is private;
 
-  all_formats        : constant Zip_format_set;
-  deflate_or_store   : constant Zip_format_set;
-  fast_decompression : constant Zip_format_set;
+  all_formats        : constant Zip_Format_Set;
+  deflate_or_store   : constant Zip_Format_Set;
+  fast_decompression : constant Zip_Format_Set;
 
-  procedure Rezip (
-    from_zip_file      : String;
-    to_zip_file        : String;
-    format_choice      : Zip_format_set := all_formats;  --  force output into selected format set
-    touch              : Boolean        := False;        --  set time stamps to now
-    lower              : Boolean        := False;        --  set full file names to lower case
-    delete_comment     : Boolean        := False;        --  delete zip comment
-    randomized_stable  : Positive       := 1;
-    log_file           : String         := "";
-    html_report        : String         := "";
-    alt_tmp_file_radix : String         := "";           --  e.g. "X:\temp\rz_"
-    internal_only      : Boolean        := False         --  Zip-Ada algorithms only, no ext. call
-  );
-    --  On randomized approaches, stop when minimized size is stable
+  procedure Rezip
+    (from_zip_file      : String;
+     to_zip_file        : String;
+     format_choice      : Zip_Format_Set := all_formats;  --  force output into selected format set
+     touch              : Boolean        := False;        --  set time stamps to now
+     lower              : Boolean        := False;        --  set full file names to lower case
+     delete_comment     : Boolean        := False;        --  delete zip comment
+     randomized_stable  : Positive       := 1;
+     log_file           : String         := "";
+     html_report        : String         := "";
+     alt_tmp_file_radix : String         := "";           --  e.g. "X:\temp\rz_"
+     internal_only      : Boolean        := False);       --  Zip-Ada algorithms only, no ext. call
+
+    --  randomized_stable: on randomized approaches, stop when minimized size is stable
     --  after randomized_stable attempts.
 
-  procedure Show_external_packer_list;
+  procedure Show_External_Packer_List;
 
   External_Tool_Failed : exception;
 
@@ -53,4 +53,4 @@ private
      Zip.bzip2_fmt => False,
      others => False);
 
-end Rezip_lib;
+end Rezip_Lib;

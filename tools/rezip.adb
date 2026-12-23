@@ -4,7 +4,7 @@
 --  Author:          Gautier de Montmollin
 ------------------------------------------------------------------------------
 
-with Rezip_lib, Comp_Zip_Prc, Zip;
+with Rezip_Lib, Comp_Zip_Prc, Zip;
 with Show_License;
 
 with Ada.Command_Line,
@@ -48,7 +48,7 @@ procedure ReZip is
     Put_Line ("The external programs must be callable through the ""path"".");
     Put_Line ("List of external programs:");
     New_Line;
-    Rezip_lib.Show_external_packer_list;
+    Rezip_Lib.Show_External_Packer_List;
     New_Line;
     Put ("Press Return");
     Skip_Line;
@@ -96,11 +96,11 @@ procedure ReZip is
     --  "xxx" returned in all cases: "xxx.ext", "xxx." or "xxx"
   end Remove_ext;
 
-  use Rezip_lib;
+  use Rezip_Lib;
 
   touch, lower, del_comment, compare, internal : Boolean := False;
   rand_stable : Positive := 1;
-  format_choice : Zip_format_set := all_formats;
+  format_choice : Zip_Format_Set := all_formats;
   total_differences : Natural;
 
   use Ada.Command_Line, Ada.Characters.Handling, Ada.Strings.Unbounded;
@@ -159,26 +159,28 @@ begin
           end if;
         end;
       elsif Zip.Exists (arg_zip) then
-        Rezip_lib.Rezip (
-          from_zip_file      => arg_zip,
-          to_zip_file        => arg_rezip,
-          format_choice      => format_choice,
-          touch              => touch,
-          lower              => lower,
-          delete_comment     => del_comment,
-          randomized_stable  => rand_stable,
-          log_file           => arg_log,
-          html_report        => arg_rpt,
-          alt_tmp_file_radix => To_String (alt_temp),
-          internal_only      => internal
-        );
+
+        Rezip_Lib.Rezip
+          (from_zip_file      => arg_zip,
+           to_zip_file        => arg_rezip,
+           format_choice      => format_choice,
+           touch              => touch,
+           lower              => lower,
+           delete_comment     => del_comment,
+           randomized_stable  => rand_stable,
+           log_file           => arg_log,
+           html_report        => arg_rpt,
+           alt_tmp_file_radix => To_String (alt_temp),
+           internal_only      => internal);
+
         if compare then
           Zip.Load (info_original_zip, arg_zip);
           Zip.Load (info_rezipped_zip, arg_rezip);
-          Comp_Zip_Prc (
-            info_original_zip, info_rezipped_zip,
-            quiet => 2,
-            total_differences => total_differences);
+
+          Comp_Zip_Prc
+            (info_original_zip, info_rezipped_zip,
+             quiet => 2,
+             total_differences => total_differences);
         end if;
       else
         Ada.Text_IO.Put_Line ("  ** Error: archive not found: " & arg_zip);

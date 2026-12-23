@@ -44,7 +44,7 @@ with Interfaces;
 
 with GNAT.OS_Lib;
 
-package body Rezip_lib is
+package body Rezip_Lib is
 
   function S (Source : Ada.Strings.Unbounded.Unbounded_String) return String
     renames Ada.Strings.Unbounded.To_String;
@@ -85,10 +85,11 @@ package body Rezip_lib is
      deflate_r,
      bzip2_3, bzip2_2, bzip2_1,
      lzma_3, lzma_2,
+     ppmd_3, ppmd_2,
      external_01, external_02, external_03, external_04,
      external_05, external_06, external_07, external_08,
      external_09, external_10, external_11, external_12,
-     external_13, external_14, external_15);
+     external_13, external_14, external_15, external_16);
 
   subtype Internal is Approach
     range Approach'Succ (Approach'First) .. Approach'Pred (external_01);
@@ -132,6 +133,9 @@ package body Rezip_lib is
          U ("a -tzip -mm=LZMA:a=2:d=#RAND_EXP#(1,65535)k:mf=bt#RAND#(2,5):fb=#RAND#(128,273):" &
             "lc=#RAND#(0,8):lp#RAND#(0,4):pb#RAND#(0,4)"),
          NN, 63, Zip.lzma_fmt, 0, True),
+      --  7-Zip: PPMd:
+      (U ("7z"), U ("7-Zip"), NN,
+         U ("a -tzip -mm=PPMd -mx9"), NN, 63, Zip.ppmd, 0, False),
       --  AdvZip: advancecomp v1.19+ interesting for the Zopfli algorithm
       (U ("advzip"), U ("AdvZip"), U ("http://advancemame.sf.net/comp-readme.html"),
          U ("-a -2"), NN, 20, Zip.deflate, 0, False),
@@ -146,19 +150,18 @@ package body Rezip_lib is
 
   use Ada.Strings.Fixed, Ada.Strings;
 
-  procedure Rezip (
-    from_zip_file      : String;
-    to_zip_file        : String;
-    format_choice      : Zip_format_set := all_formats;  --  force output into selected format set
-    touch              : Boolean        := False;        --  set time stamps to now
-    lower              : Boolean        := False;        --  set full file names to lower case
-    delete_comment     : Boolean        := False;        --  delete zip comment
-    randomized_stable  : Positive       := 1;
-    log_file           : String         := "";
-    html_report        : String         := "";
-    alt_tmp_file_radix : String         := "";           --  e.g. "X:\temp\rz_"
-    internal_only      : Boolean        := False         --  Zip-Ada algorithms only, no ext. call
-  )
+  procedure Rezip
+    (from_zip_file      : String;
+     to_zip_file        : String;
+     format_choice      : Zip_format_set := all_formats;  --  force output into selected format set
+     touch              : Boolean        := False;        --  set time stamps to now
+     lower              : Boolean        := False;        --  set full file names to lower case
+     delete_comment     : Boolean        := False;        --  delete zip comment
+     randomized_stable  : Positive       := 1;
+     log_file           : String         := "";
+     html_report        : String         := "";
+     alt_tmp_file_radix : String         := "";           --  e.g. "X:\temp\rz_"
+     internal_only      : Boolean        := False)        --  Zip-Ada algorithms only, no ext. call
   is
 
     use Zip.Create;
@@ -245,6 +248,8 @@ package body Rezip_lib is
        bzip2_3   => Zip.Compress.BZip2_3,
        lzma_2    => Zip.Compress.LZMA_2,
        lzma_3    => Zip.Compress.LZMA_3,
+       ppmd_2    => Zip.Compress.PPMd_2,
+       ppmd_3    => Zip.Compress.PPMd_3,
        presel_1  => Zip.Compress.Preselection_1,
        presel_2  => Zip.Compress.Preselection_2);
 
@@ -1429,7 +1434,7 @@ package body Rezip_lib is
       raise;
   end Rezip;
 
-  procedure Show_external_packer_list is
+  procedure Show_External_Packer_List is
     procedure Display (p : Zipper_Specification) is
       fix : String (1 .. 8) := (others => ' ');
     begin
@@ -1451,6 +1456,6 @@ package body Rezip_lib is
       end if;
     end loop;
     Display (defl_opt);
-  end Show_external_packer_list;
+  end Show_External_Packer_List;
 
-end Rezip_lib;
+end Rezip_Lib;

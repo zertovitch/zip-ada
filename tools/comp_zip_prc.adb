@@ -15,12 +15,11 @@ with Interfaces;
 with Zip;
 with UnZip.Streams;
 
-procedure Comp_Zip_Prc (
-  z1, z2            :     Zip.Zip_Info;
-  quiet             :     Natural;
-  password          :     String := "";
-  total_differences : out Natural
-)
+procedure Comp_Zip_Prc
+  (z1, z2            :     Zip.Zip_Info;
+   quiet             :     Natural;
+   password          :     String := "";
+   total_differences : out Natural)
 is
   use Interfaces;
   z : array (1 .. 2) of Zip.Zip_Info;
