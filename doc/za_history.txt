@@ -1,6 +1,10 @@
 Latest changes (-!- marks an improvement which brings an incompatibility)
 =========================================================================
 
+* Changes in '63', xxx [rev. yyy]:
+  - Added PPMd (Zip subformat 98) compression and decompression - work 100% AI
+        by Claude Sonnet 5.6 medium
+
 * Changes in '62', 14-Mar-2026 [rev. 1087]:
   - BZip2 encoder: added brute-force block splitting, first use of multi-tasking in the library.
 
