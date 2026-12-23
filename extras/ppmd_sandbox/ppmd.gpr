@@ -1,6 +1,0 @@
-project ppmd is
-   for Object_Dir use "../../obj_dbg";
-   package Compiler is
-      for Default_Switches ("ada") use ("-gnatyec", "-gnaty2", "-gnatyM200", "-gnaty-s");
-   end Compiler;
-end ppmd;
