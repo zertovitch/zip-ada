@@ -122,13 +122,13 @@ package body Zip.Create is
         cfh : Central_File_Header renames Info.Contains (Info.Last_entry).head;
       begin
         --  Administration
-        cfh.made_by_version      := 23; -- version 2.30
-        cfh.comment_length       := 0;
-        cfh.disk_number_start    := 0;
-        cfh.internal_attributes  := 0; -- 0: binary; 1: text
-        cfh.external_attributes  := 0;
-        cfh.short_info.needed_extract_version := 10; -- Value put by Zip/PKZip
-        cfh.short_info.bit_flag  := 0;
+        cfh.made_by_version                      := 23;  --  Version 2.30
+        cfh.comment_length                       := 0;
+        cfh.disk_number_start                    := 0;
+        cfh.internal_attributes                  := 0;   --  0: binary; 1: text
+        cfh.external_attributes                  := 0;
+        cfh.short_info.version_needed_to_extract := 10;  --  Default value put by Zip/PKZip (4.4.3.2)
+        cfh.short_info.bit_flag                  := 0;
       end;
    end Add_catalogue_entry;
 
@@ -212,6 +212,7 @@ package body Zip.Create is
         cfh : Central_File_Header renames Info.Contains (Last).head;
         shi : Local_File_Header renames cfh.short_info;
         extra_field_policy : Extra_Field_Policy_Kind;
+        use Compression_format_code;
       begin
         --  Administration - continued
         if Zip_Streams.Is_Unicode_Name (Stream) then
@@ -262,19 +263,44 @@ package body Zip.Create is
            output_size      => shi.dd.compressed_size,
            zip_type         => shi.zip_type);
 
-        if shi.zip_type = Compression_format_code.lzma_code then
-          --
-          --  For LZMA, we always put an EOS marker. From PKWARE's Appnote:
-          --
-          --      5.8.9 Data compressed with method 14, LZMA, may include an end-of-stream
-          --      (EOS) marker ending the compressed data stream.  This marker is not
-          --      required, but its use is highly recommended to facilitate processing
-          --      and implementers should include the EOS marker whenever possible.
-          --      When the EOS marker is used, general purpose bit 1 must be set.  If
-          --      general purpose bit 1 is not set, the EOS marker is not present.
-          --
-          shi.bit_flag := shi.bit_flag or LZMA_EOS_Flag_Bit;
-        end if;
+        --  Appnote: 4.4.3.2 Current minimum feature versions
+        --
+        case shi.zip_type is
+
+          when shrink_code .. deflate_code =>
+            shi.version_needed_to_extract := 20;
+
+          when deflate_64_code =>
+            shi.version_needed_to_extract := 21;
+
+          when bzip2_code =>
+            shi.version_needed_to_extract := 46;
+
+          when lzma_code =>
+            shi.version_needed_to_extract := 63;
+
+            --  For LZMA, we always put an EOS marker. From PKWARE's Appnote:
+            --
+            --      5.8.9 Data compressed with method 14, LZMA, may include an end-of-stream
+            --      (EOS) marker ending the compressed data stream.  This marker is not
+            --      required, but its use is highly recommended to facilitate processing
+            --      and implementers should include the EOS marker whenever possible.
+            --      When the EOS marker is used, general purpose bit 1 must be set.  If
+            --      general purpose bit 1 is not set, the EOS marker is not present.
+            --
+            shi.bit_flag := shi.bit_flag or LZMA_EOS_Flag_Bit;
+
+          when ppmd_code =>
+            shi.version_needed_to_extract := 63;
+
+          when zstandard_code =>
+            shi.version_needed_to_extract := 63;  --  Mentioned in 2.2 but not listed in 4.4.3.2...
+
+          when others =>
+            shi.version_needed_to_extract := 10;
+
+        end case;
+
         mem2 := Info.Stream.Index;
         --  Go back to the local header to rewrite it with complete informations
         --  known after the compression: CRC value, compressed size, actual compression format.

@@ -147,7 +147,7 @@ package body Zip.Headers is
     end if;
 
     header.made_by_version                   := Intel_nb (chb  (5 ..  6));
-    header.short_info.needed_extract_version := Intel_nb (chb  (7 ..  8));
+    header.short_info.version_needed_to_extract := Intel_nb (chb  (7 ..  8));
     header.short_info.bit_flag               := Intel_nb (chb  (9 .. 10));
     header.short_info.zip_type               := Intel_nb (chb (11 .. 12));
     header.short_info.file_timedate          :=
@@ -174,7 +174,7 @@ package body Zip.Headers is
     PK_signature (chb, 1, 2);
 
     chb  (5 ..  6) := Intel_bf (header.made_by_version);
-    chb  (7 ..  8) := Intel_bf (header.short_info.needed_extract_version);
+    chb  (7 ..  8) := Intel_bf (header.short_info.version_needed_to_extract);
     chb  (9 .. 10) := Intel_bf (header.short_info.bit_flag);
     chb (11 .. 12) := Intel_bf (header.short_info.zip_type);
     chb (13 .. 16) := Intel_bf (Zip_Streams.Calendar.Convert (
@@ -225,7 +225,7 @@ package body Zip.Headers is
       raise bad_local_header;
     end if;
 
-    header.needed_extract_version := Intel_nb (lhb  (5 ..  6));
+    header.version_needed_to_extract := Intel_nb (lhb  (5 ..  6));
     header.bit_flag               := Intel_nb (lhb  (7 ..  8));
     header.zip_type               := Intel_nb (lhb  (9 .. 10));
     header.file_timedate          := Zip_Streams.Calendar.Convert (Unsigned_32'(
@@ -251,7 +251,7 @@ package body Zip.Headers is
   begin
     PK_signature (lhb, 3, 4);
 
-    lhb  (5 ..  6) := Intel_bf (header.needed_extract_version);
+    lhb  (5 ..  6) := Intel_bf (header.version_needed_to_extract);
     lhb  (7 ..  8) := Intel_bf (header.bit_flag);
     lhb  (9 .. 10) := Intel_bf (header.zip_type);
     lhb (11 .. 14) := Intel_bf (Zip_Streams.Calendar.Convert (header.file_timedate));

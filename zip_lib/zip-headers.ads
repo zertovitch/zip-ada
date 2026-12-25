@@ -135,14 +135,14 @@ package Zip.Headers is
   Language_Encoding_Flag_Bit : constant := 2 ** 11;
 
   type Local_File_Header is record
-    --  PK34                                --  1 .. 4
-    needed_extract_version : Unsigned_16;   --  5 .. 6
-    bit_flag               : Unsigned_16;   --  Appnote: 4.4.4 general purpose bit flag
-    zip_type               : Unsigned_16;
-    file_timedate          : Time;
-    dd                     : Data_Descriptor;
+    --  PK34                                   --  1 .. 4
+    version_needed_to_extract : Unsigned_16;   --  5 .. 6; Appnote: 4.4.3 version needed to extract
+    bit_flag                  : Unsigned_16;   --  7 .. 8; Appnote: 4.4.4 general purpose bit flag
+    zip_type                  : Unsigned_16;
+    file_timedate             : Time;
+    dd                        : Data_Descriptor;
     filename_length,
-    extra_field_length     : Unsigned_16;
+    extra_field_length        : Unsigned_16;
   end record;
 
   local_header_length : constant := 30;
