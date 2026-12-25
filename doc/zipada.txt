@@ -186,6 +186,9 @@ Lionel Matias, for performing extensive fuzzing attacks with "american fuzzy lop
    on the archive reading / decoding / decompression side, in order to find
    vulnerabilities - and correct them (v.53)
 
+Claude (AI by Anthropic): implementation of PPMd (standalone & integration to
+   Zip-Ada), including testing with valid and corrupted data.
+
 Open bugs (as of v.56)
 ======================
 
