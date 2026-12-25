@@ -101,9 +101,16 @@ private
   --  State,    6 bytes: symbol (1), freq (1), successor (4).
   --  A context with num_stats = 0 holds its single state at offset 2.
 
-  function Get_8  (m : Model; a : U32) return U32 with Inline;
-  function Get_16 (m : Model; a : U32) return U32 with Inline;
-  function Get_32 (m : Model; a : U32) return U32 with Inline;
+  --  Expression functions, so that they get inlined.
+
+  function Get_8 (m : Model; a : U32) return U32 is (U32 (m.pool (a)))
+    with Inline_Always;
+  function Get_16 (m : Model; a : U32) return U32 is
+    (Get_8 (m, a) or Interfaces.Shift_Left (Get_8 (m, a + 1), 8))
+    with Inline_Always;
+  function Get_32 (m : Model; a : U32) return U32 is
+    (Get_16 (m, a) or Interfaces.Shift_Left (Get_16 (m, a + 2), 16))
+    with Inline_Always;
 
   function Num_Stats (m : Model; c : U32) return U32 is (Get_8 (m, c));
   function Summ_Freq (m : Model; c : U32) return U32 is (Get_16 (m, c + 2));

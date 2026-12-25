@@ -50,21 +50,6 @@ package body PPMd8 is
   -- Memory access --
   -------------------
 
-  function Get_8 (m : Model; a : U32) return U32 is
-  begin
-    return U32 (m.pool (a));
-  end Get_8;
-
-  function Get_16 (m : Model; a : U32) return U32 is
-  begin
-    return U32 (m.pool (a)) or Shift_Left (U32 (m.pool (a + 1)), 8);
-  end Get_16;
-
-  function Get_32 (m : Model; a : U32) return U32 is
-  begin
-    return Get_16 (m, a) or Shift_Left (Get_16 (m, a + 2), 16);
-  end Get_32;
-
   procedure Put_8 (m : in out Model; a, v : U32) with Inline is
   begin
     m.pool (a) := U8 (v and 255);

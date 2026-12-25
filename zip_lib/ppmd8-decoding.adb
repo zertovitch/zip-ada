@@ -81,7 +81,7 @@ procedure PPMd8.Decoding (m : in out Model) is
   end Threshold;
 
   function Decode_Symbol return Integer is
-    masked : array (U32 range 0 .. 255) of Boolean := (others => False);
+    masked : array (U32 range 0 .. 255) of Boolean;  --  Set up only in case of escape
     mc : U32 := m.min_context;
     s, sum, total, clipped, count, num_masked, esc_freq, sym : U32;
     see : See_Choice;
@@ -107,6 +107,12 @@ procedure PPMd8.Decoding (m : in out Model) is
           return Integer (sym);
         end if;
         sum := sum + Freq (m, s);
+        s := s + 6;
+      end loop;
+      --  Escape: exclude all symbols of this context
+      masked := (others => False);
+      s := Stats (m, mc);
+      for i in 0 .. Num_Stats (m, mc) loop
         masked (Symbol (m, s)) := True;
         s := s + 6;
       end loop;
@@ -137,6 +143,7 @@ procedure PPMd8.Decoding (m : in out Model) is
         code := code - bound;
         width := (width and not U32'(2 ** 14 - 1)) - bound;
       end;
+      masked := (others => False);
       masked (Symbol (m, s)) := True;
       m.prev_success := 0;
     end if;

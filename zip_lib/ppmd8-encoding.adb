@@ -67,7 +67,7 @@ procedure PPMd8.Encoding (m : in out Model) is
 
   --  value = -1 encodes the end marker.
   procedure Encode_Symbol (value : Integer) is
-    masked : array (U32 range 0 .. 255) of Boolean := (others => False);
+    masked : array (U32 range 0 .. 255) of Boolean;  --  Set up only in case of escape
     mc : U32 := m.min_context;
     s, sum, total, start, num_masked, esc_freq : U32;
     see : See_Choice;
@@ -94,6 +94,12 @@ procedure PPMd8.Encoding (m : in out Model) is
           return;
         end if;
         sum := sum + Freq (m, s);
+        s := s + 6;
+      end loop;
+      --  Escape: exclude all symbols of this context
+      masked := (others => False);
+      s := Stats (m, mc);
+      for i in 0 .. Num_Stats (m, mc) loop
         masked (PPMd8.Symbol (m, s)) := True;
         s := s + 6;
       end loop;
@@ -119,6 +125,7 @@ procedure PPMd8.Encoding (m : in out Model) is
         low := low + bound;
         width := (width and not U32'(2 ** 14 - 1)) - bound;
       end;
+      masked := (others => False);
       masked (PPMd8.Symbol (m, s)) := True;
       m.prev_success := 0;
     end if;
