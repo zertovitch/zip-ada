@@ -30,7 +30,7 @@ with Zip.Create,
      Zip.Compress.Deflate,
      Zip.Compress.BZip2_E,
      Zip.Compress.LZMA_E,
-    Zip.Compress.PPMd_E;
+     Zip.Compress.PPMd_E;
 
 with Ada.Characters.Handling,
      Ada.Numerics.Discrete_Random,
@@ -254,17 +254,17 @@ package body Zip.Compress is
       method = Preselection_1 or (input_size_known and then input_size < fast_presel_threshold);
 
     data_type_to_LZMA_method : constant array (Data_Content_Type) of LZMA_Method :=
-      (JPEG    => LZMA_for_JPEG,
-       ARW_RW2 => LZMA_for_ARW,
-       ORF_CR2 => LZMA_for_ORF,
-       MP3     => LZMA_for_MP3,
-       MP4     => LZMA_for_MP4,
-       PGM     => LZMA_for_PGM,
-       PPM     => LZMA_for_PPM,
-       PNG     => LZMA_for_PNG,
-       WAV     => LZMA_for_WAV,
-       AU      => LZMA_for_AU,
-       others  => LZMA_1);  --  Fake, should be unused as such.
+      (JPEG      => LZMA_for_JPEG,
+       ARW | RW2 => LZMA_for_ARW,
+       ORF       => LZMA_for_ORF,
+       MP3       => LZMA_for_MP3,
+       MP4       => LZMA_for_MP4,
+       PGM       => LZMA_for_PGM,
+       PPM       => LZMA_for_PPM,
+       PNG       => LZMA_for_PNG,
+       WAV       => LZMA_for_WAV,
+       AU        => LZMA_for_AU,
+       others    => LZMA_1);  --  Fake, should be unused as such.
 
   begin
     case method is
@@ -289,12 +289,22 @@ package body Zip.Compress is
               Compress_data_single_method (LZMA_3);
             end if;
 
-          when ARW_RW2 | ORF_CR2 | MP3 | MP4 | JPEG | PGM | PPM | PNG | WAV | AU =>
+          --  Camera raw pictures + some more, LZMA-affine
+          when ARW | RW2 | MP3 | MP4 | JPEG | PGM | PPM | PNG | WAV | AU =>
 
             if input_size_known and then input_size < 2_250 then
               Compress_data_single_method (Deflate_3);
             else
               Compress_data_single_method (data_type_to_LZMA_method (content_hint));
+            end if;
+
+          --  Camera raw pictures, PPMd-affine
+          when CR2 | DNG | NEF | ORF | RAF | SRW | X3F =>
+
+            if fast_presel then
+              Compress_data_single_method (PPMd_2);
+            else
+              Compress_data_single_method (PPMd_3);
             end if;
 
           when GIF =>
@@ -326,6 +336,22 @@ package body Zip.Compress is
               Compress_data_single_method (PPMd_3);
             end if;
 
+          when XPM_picture =>
+
+            if input_size_known and then input_size < 2000 then
+              if fast_presel then
+                Compress_data_single_method (PPMd_2);
+              else
+                Compress_data_single_method (PPMd_3);
+              end if;
+            else
+              if fast_presel then
+                Compress_data_single_method (LZMA_2);
+              else
+                Compress_data_single_method (LZMA_3);
+              end if;
+            end if;
+
         end case;
 
     end case;
@@ -346,19 +372,21 @@ package body Zip.Compress is
         return JPEG;
       end if;
       if ext in
-        "A"    | "ADA"  | "ADS" | "ADB" |                 --  Ada
-        "PRC"  | "PKG"  | "HAC" | "GPR" |
-        "F"    | "FOR"  |                                 --  Fortran
-        "C"    | "H"    | "CPP" | "HPP" |                 --  C/C++
-        "DEF"  | "ASM"  |                                 --  Assembler
-        "JAVA" | "CS"   |
+        "A"    | "ADA" | "ADS" | "ADB" |                  --  Ada
+        "PRC"  | "PKG" | "HAC" | "GPR" |
+        "F"    | "FOR" |                                  --  Fortran
+        "C"    | "H"   | "CPP" | "HPP" |                  --  C/C++
+        "DEF"  | "ASM" |                                  --  Assembler
+        "JAVA" | "CS"  |
         "INC"  | "LFM" | "LPR" | "LRS" | "PAS"  | "PP" |  --  Pascal, Lazarus
         "M"    |                                          --  Matlab, Octave
-        "M4"   | "MAK"  | "IN"  |                         --  Macro assembler
-        "SH"   | "BAT"  | "CMD" |                         --  Operating System Script
+        "M4"   | "MAK" | "IN"  |                          --  Macro assembler
+        "SH"   | "BAT" | "CMD" |                          --  Operating System Script
         "PO"   |                                          --  GNU PO
         "PY"   |                                          --  Python
-        "XML"  | "XSL"  |
+        "XML"  | "XSL" |                                  --  XML
+        "XBA"  | "XCS" | "XCU" | "XDC" | "XHP" | "XLB" |
+        "XLC"  | "XLD" |
         "SGML" |
         "AUP"  |                                          --  Audacity project (XML)
         "HTM"  | "HTML" |
@@ -367,7 +395,7 @@ package body Zip.Compress is
       then
         return source_code;
       end if;
-      if ext in "CFG" | "INI" | "LOG" | "CSV" | "SVG" | "JSON" then
+      if ext in "CFG" | "CSV" | "INI" | "JSON" | "LM" | "LOG" | "SVG" then
         return data_as_text;
       end if;
       if ext in "TXT" | "RTF" | "HTM" | "HTML" then
@@ -376,39 +404,70 @@ package body Zip.Compress is
       if ext in "DNA" | "EMBL" | "FASTA" | "GB" then
         return dna;
       end if;
+
       --  Zip archives happen to be zipped...
       if ext in
         "EPUB" |  --  EPUB: e-book reader format
         "ZIP"  |
         "JAR"  |
-        "ODB"  | "ODS"  | "ODT" | "OTR" | "OTS" | "OTT" |
+        "ODB"  | "ODS"  | "ODT" | "OTP"  | "OTR" | "OTS" | "OTT" |
         "CRX"  | "NTH"  |
         "DOCX" | "PPTX" | "XLSX" | "XLSB" | "XLSM"
       then
         return Zip_in_Zip;
       end if;
+
       --  Some raw camera picture data
-      if ext in "ORF" |  --  Raw Olympus
-                "CR2" |  --  Raw Canon
-                "RAF" |  --  Raw Fujifilm
-                "SRW"    --  Raw Samsung
-      then
-        return ORF_CR2;
+
+      if ext in "ARW" then  --  Raw Sony
+        return ARW;
       end if;
-      if ext in "ARW" |  --  Raw Sony
-                "RW2" |  --  Raw Panasonic
-                "NEF" |  --  Raw Nikon
-                "DNG" |  --  Raw Leica, Pentax
-                "X3F"    --  Raw Sigma
-      then
-        return ARW_RW2;
+
+      if ext in "CR2" then  --  Raw Canon
+        return CR2;
       end if;
+
+      if ext in "DNG" then  --  Raw Leica, Pentax
+        return DNG;
+      end if;
+
+      if ext in "NEF" then  --  Raw Nikon
+        return NEF;
+      end if;
+
+      if ext in "ORF" then  --  Raw Olympus
+        return ORF;
+      end if;
+
+      if ext in "RAF" then  --  Raw Fujifilm
+        return RAF;
+      end if;
+
+      if ext in "RW2" then  --  Raw Panasonic
+        return RW2;
+      end if;
+
+      if ext in "SRW" then  --  Raw Samsung
+        return SRW;
+      end if;
+
+      if ext in "X3F" then  --  Raw Sigma
+        return X3F;
+      end if;
+
+      --  XPM pictures
+      if ext = "XPM" then
+        return XPM_picture;
+      end if;
+
+      --  PPM pictures
       if ext = "PGM" then
         return PGM;
       end if;
       if ext = "PPM" then
         return PPM;
       end if;
+
       if ext = "MP3" then
         return MP3;
       end if;

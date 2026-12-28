@@ -164,8 +164,16 @@ package Zip.Compress is
      data_as_text,
      dna,
      JPEG,
-     ARW_RW2,     --  Raw digital camera image
-     ORF_CR2,     --  Raw digital camera image
+     XPM_picture,
+     ARW,         --  Raw digital camera image (Sony)
+     CR2,         --  Raw digital camera image (Canon)
+     DNG,         --  Raw digital camera image (Leica, Pentax)
+     NEF,         --  Raw digital camera image (Nikon)
+     ORF,         --  Raw digital camera image (Olympus)
+     RAF,         --  Raw digital camera image (Fujifilm)
+     RW2,         --  Raw digital camera image (Panasonic)
+     SRW,         --  Raw digital camera image (Samsung)
+     X3F,         --  Raw digital camera image (Sigma)
      Zip_in_Zip,
      GIF, PNG, PGM, PPM,
      WAV,
