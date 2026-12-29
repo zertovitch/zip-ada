@@ -282,15 +282,13 @@ package body Zip.Compress is
             if input_size_known and then input_size < 9_000 then
               Compress_data_single_method (Deflate_3);
             elsif fast_presel then
-              --  See: Optimum, LZ77 sheet in za_work.xls
-              --       or l2_vs_l3.xls with a larger data set.
               Compress_data_single_method (LZMA_2);
             else
               Compress_data_single_method (LZMA_3);
             end if;
 
-          --  Camera raw pictures + some more, LZMA-affine
-          when ARW | RW2 | MP3 | MP4 | JPEG | PGM | PPM | PNG | WAV | AU =>
+          --  Camera raw pictures + JPEG + PNG + audio, LZMA-affine
+          when ARW | RW2 | MP3 | MP4 | JPEG | PNG | WAV | AU =>
 
             if input_size_known and then input_size < 2_250 then
               Compress_data_single_method (Deflate_3);
@@ -298,8 +296,8 @@ package body Zip.Compress is
               Compress_data_single_method (data_type_to_LZMA_method (content_hint));
             end if;
 
-          --  Camera raw pictures, PPMd-affine
-          when CR2 | DNG | NEF | ORF | RAF | SRW | X3F =>
+          --  Camera raw pictures + {PGM, PPM} pictures, PPMd-affine
+          when CR2 | DNG | NEF | ORF | RAF | SRW | X3F | PGM | PPM =>
 
             if fast_presel then
               Compress_data_single_method (PPMd_2);
@@ -325,8 +323,10 @@ package body Zip.Compress is
               Compress_data_single_method (LZMA_3_for_Zip_in_Zip);
             end if;
 
-          when source_code | data_as_text | text_or_formatted_text | dna =>
-            --  For DNA: LZMA when our LZMA will be better.
+          when
+            source_code | data_as_text | text_or_formatted_text |
+            DNA | GMO | PAT | RDB | SOC  --  <-- Consider switching to LZMA, when our LZMA will be better.
+          =>
 
             if input_size_known and then input_size < 65 then
               Compress_data_single_method (Deflate_3);
@@ -336,9 +336,9 @@ package body Zip.Compress is
               Compress_data_single_method (PPMd_3);
             end if;
 
-          when XPM_picture =>
+          when XPM =>
 
-            if input_size_known and then input_size < 2000 then
+            if input_size_known and then input_size < 2_000 then
               if fast_presel then
                 Compress_data_single_method (PPMd_2);
               else
@@ -362,9 +362,11 @@ package body Zip.Compress is
     up : constant String := To_Upper (name);
     dot : constant Natural := Index (up, ".", Backward);
   begin
+
     if dot = 0 then
-      return neutral;
+      return data_as_text;  --  Approximate classification: typically: makefile, readme, copying
     end if;
+
     declare
       ext : constant String := up (dot + 1 .. up'Last);
     begin
@@ -375,10 +377,10 @@ package body Zip.Compress is
         "A"    | "ADA" | "ADS" | "ADB" |                  --  Ada
         "PRC"  | "PKG" | "HAC" | "GPR" |
         "F"    | "FOR" |                                  --  Fortran
-        "C"    | "H"   | "CPP" | "HPP" |                  --  C/C++
-        "DEF"  | "ASM" |                                  --  Assembler
+        "C"    | "H"   | "CPP" | "HPP" | "DSP" |          --  C/C++
+        "DEF"  | "ASM" | "S"   |                          --  Assembler
         "JAVA" | "CS"  |
-        "INC"  | "LFM" | "LPR" | "LRS" | "PAS"  | "PP" |  --  Pascal, Lazarus
+        "INC"  | "LFM" | "LPR" | "LRS" | "PAS" | "PP" |   --  Pascal, Lazarus
         "M"    |                                          --  Matlab, Octave
         "M4"   | "MAK" | "IN"  |                          --  Macro assembler
         "SH"   | "BAT" | "CMD" |                          --  Operating System Script
@@ -386,7 +388,7 @@ package body Zip.Compress is
         "PY"   |                                          --  Python
         "XML"  | "XSL" |                                  --  XML
         "XBA"  | "XCS" | "XCU" | "XDC" | "XHP" | "XLB" |
-        "XLC"  | "XLD" |
+        "XLC"  | "XLD" | "LPI" | "LPK" |
         "SGML" |
         "AUP"  |                                          --  Audacity project (XML)
         "HTM"  | "HTML" |
@@ -395,14 +397,23 @@ package body Zip.Compress is
       then
         return source_code;
       end if;
-      if ext in "CFG" | "CSV" | "INI" | "JSON" | "LM" | "LOG" | "SVG" then
+
+      if ext in
+        "AFF"  | "CFG" | "CSV" | "DIC" | "FAB" |
+        "GPL"  | "GGR" | "INI" |
+        "JSON" | "LFM" | "LM"  | "LOG" | "SVG"
+      then
         return data_as_text;
       end if;
-      if ext in "TXT" | "RTF" | "HTM" | "HTML" then
+      if ext in "HTM" | "HTML" | "RTF" | "TXT" | "TEX" then
         return text_or_formatted_text;
       end if;
       if ext in "DNA" | "EMBL" | "FASTA" | "GB" then
-        return dna;
+        return DNA;
+      end if;
+
+      if ext in "GMO" then
+        return GMO;
       end if;
 
       --  Zip archives happen to be zipped...
@@ -419,74 +430,76 @@ package body Zip.Compress is
 
       --  Some raw camera picture data
 
-      if ext in "ARW" then  --  Raw Sony
+      if ext in "ARW" then     --  Raw Sony
         return ARW;
-      end if;
-
-      if ext in "CR2" then  --  Raw Canon
+      elsif ext in "CR2" then  --  Raw Canon
         return CR2;
-      end if;
-
-      if ext in "DNG" then  --  Raw Leica, Pentax
+      elsif ext in "DNG" then  --  Raw Leica, Pentax
         return DNG;
-      end if;
-
-      if ext in "NEF" then  --  Raw Nikon
+      elsif ext in "NEF" then  --  Raw Nikon
         return NEF;
-      end if;
-
-      if ext in "ORF" then  --  Raw Olympus
+      elsif ext in "ORF" then  --  Raw Olympus
         return ORF;
-      end if;
-
-      if ext in "RAF" then  --  Raw Fujifilm
+      elsif ext in "RAF" then  --  Raw Fujifilm
         return RAF;
-      end if;
-
-      if ext in "RW2" then  --  Raw Panasonic
+      elsif ext in "RW2" then  --  Raw Panasonic
         return RW2;
-      end if;
-
-      if ext in "SRW" then  --  Raw Samsung
+      elsif ext in "SRW" then  --  Raw Samsung
         return SRW;
-      end if;
-
-      if ext in "X3F" then  --  Raw Sigma
+      elsif ext in "X3F" then  --  Raw Sigma
         return X3F;
       end if;
 
       --  XPM pictures
       if ext = "XPM" then
-        return XPM_picture;
+        return XPM;
+      end if;
+
+      --  Pattern
+      if ext = "PAT" then
+        return PAT;
       end if;
 
       --  PPM pictures
       if ext = "PGM" then
         return PGM;
-      end if;
-      if ext = "PPM" then
+      elsif ext = "PPM" then
         return PPM;
       end if;
 
+      --  Audio, video
       if ext = "MP3" then
         return MP3;
-      end if;
-      if ext in "MTS" | "MP4" | "M4A" | "M4P" then
+      elsif ext in "MTS" | "MP4" | "M4A" | "M4P" then
         return MP4;
-      end if;
-      if ext = "PNG" then
+      elsif ext = "PNG" then
         return PNG;
-      end if;
-      if ext = "GIF" then
+      elsif ext = "GIF" then
         return GIF;
-      end if;
-      if ext in "WAV" | "UAX" then
+      elsif ext in "WAV" | "UAX" then
         return WAV;
-      end if;
-      if ext = "AU" then  --  Audacity raw data
+      elsif ext = "AU" then  --  Audacity raw data
         return AU;
       end if;
+
+      --  Misc.
+      if ext = "RDB" then
+        return RDB;
+      elsif ext = "SOC" then
+        return SOC;
+      end if;
+
     end;
+
+    --  At this point, we could not find a known extenstion.
+    --  Try with some name heuristics.
+    if Index (up, "LOGFILE") > 0
+      or else Index (up, "CHANGELOG") > 0
+      or else Index (up, "MAKEFILE") > 0
+    then
+      return data_as_text;
+    end if;
+
     return neutral;
   end Guess_Type_from_Name;
 

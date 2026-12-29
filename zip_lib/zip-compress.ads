@@ -162,9 +162,9 @@ package Zip.Compress is
      source_code,
      text_or_formatted_text,
      data_as_text,
-     dna,
+     DNA,
      JPEG,
-     XPM_picture,
+     XPM,
      ARW,         --  Raw digital camera image (Sony)
      CR2,         --  Raw digital camera image (Canon)
      DNG,         --  Raw digital camera image (Leica, Pentax)
@@ -176,6 +176,10 @@ package Zip.Compress is
      X3F,         --  Raw digital camera image (Sigma)
      Zip_in_Zip,
      GIF, PNG, PGM, PPM,
+     GMO,
+     PAT,
+     RDB,
+     SOC,
      WAV,
      AU,          --  Audacity .au raw sound file
      MP3, MP4);
