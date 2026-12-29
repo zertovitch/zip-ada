@@ -1,9 +1,9 @@
 Latest changes (-!- marks an improvement which brings an incompatibility)
 =========================================================================
 
-* Changes in '63', xxx [rev. yyy]:
-  - Added PPMd (Zip subformat 98) compression and decompression - work 100% AI
-        by Claude Sonnet 5.6 medium
+* Changes in '63', 29-Dec-2026 [rev. 1107]:
+  - Added PPMd, variant I, revision 1 ("PPMd8") (Zip subformat 98) compression
+        and decompression - work 100% AI by Claude Sonnet 5.6 medium
 
 * Changes in '62', 14-Mar-2026 [rev. 1087]:
   - BZip2 encoder: added brute-force block splitting, first use of multi-tasking in the library.
@@ -14,7 +14,7 @@ Latest changes (-!- marks an improvement which brings an incompatibility)
 
 * Changes in '60', 17-Nov-2024 [rev. 1014]:
   - Added compression for the BZip2 format
-       for .bz2 and .zip files or streams
+        for .bz2 and .zip files or streams
 
 * Changes in '59', 25-May-2024 [rev. 946]:
   - UnZip.Streams: added Set_Index & Index subprograms for inward
