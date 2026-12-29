@@ -364,7 +364,14 @@ package body Zip.Compress is
   begin
 
     if dot = 0 then
-      return data_as_text;  --  Approximate classification: typically: makefile, readme, copying
+      if Index (up, "MAKEFILE") > 0
+        or else Index (up, "README") > 0
+        or else Index (up, "COPYING") > 0
+      then
+        return data_as_text;
+      else
+        return neutral;
+      end if;
     end if;
 
     declare
