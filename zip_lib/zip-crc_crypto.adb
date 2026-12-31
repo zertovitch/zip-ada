@@ -28,6 +28,9 @@ package body Zip.CRC_Crypto is
 
   CRC32_Table : array (Unsigned_32'(0) .. 255) of Unsigned_32;
 
+  --  "Slicing-by-8": process 8 bytes per step, using 8 tables.
+  Slice_table : array (1 .. 7, Unsigned_32 range 0 .. 255) of Unsigned_32;
+
   procedure Prepare_table is
     --  CRC-32 algorithm, ISO-3309
     Seed : constant := 16#EDB88320#;
@@ -44,17 +47,42 @@ package body Zip.CRC_Crypto is
       end loop;
       CRC32_Table (i) := l;
     end loop;
+    for i in CRC32_Table'Range loop
+      l := CRC32_Table (i);
+      for k in Slice_table'Range (1) loop
+        l := Shift_Right (l, 8) xor CRC32_Table (l and 16#FF#);
+        Slice_table (k, i) := l;
+      end loop;
+    end loop;
   end Prepare_table;
 
   procedure Update (CRC : in out Unsigned_32; InBuf : Zip.Byte_Buffer) is
-    local_CRC : Unsigned_32;
+    local_CRC : Unsigned_32 := CRC;
+    i : Integer := InBuf'First;
+
+    function B (k : Integer) return Unsigned_32 is (Unsigned_32 (InBuf (i + k)));
+    pragma Inline (B);
   begin
-    local_CRC := CRC;
-    for i in InBuf'Range loop
+    while i <= InBuf'Last - 7 loop
+      local_CRC := local_CRC xor
+        (B (0) or Shift_Left (B (1), 8) or Shift_Left (B (2), 16) or Shift_Left (B (3), 24));
       local_CRC :=
-        CRC32_Table (16#FF# and (local_CRC xor Unsigned_32 (InBuf (i))))
+        Slice_table (7, local_CRC and 16#FF#) xor
+        Slice_table (6, Shift_Right (local_CRC, 8) and 16#FF#) xor
+        Slice_table (5, Shift_Right (local_CRC, 16) and 16#FF#) xor
+        Slice_table (4, Shift_Right (local_CRC, 24)) xor
+        Slice_table (3, B (4)) xor
+        Slice_table (2, B (5)) xor
+        Slice_table (1, B (6)) xor
+        CRC32_Table (B (7));
+      i := i + 8;
+    end loop;
+    while i <= InBuf'Last loop
+      local_CRC :=
+        CRC32_Table (16#FF# and (local_CRC xor B (0)))
         xor
         Shift_Right (local_CRC, 8);
+      i := i + 1;
     end loop;
     CRC := local_CRC;
   end Update;
