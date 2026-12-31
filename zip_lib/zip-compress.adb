@@ -100,7 +100,7 @@ package body Zip.Compress is
       Last_Read   : Natural;
       counted     : Zip_64_Data_Size_Type := 0;
     begin
-      zip_type := Compression_format_code.store_code;
+      zip_type := Compression_Format_Codes.store_code;
       while not End_Of_Stream (input) loop
         if input_size_known and then counted >= input_size then
           exit;
@@ -183,14 +183,14 @@ package body Zip.Compress is
           Zip.Compress.Shrink_E
             (input, output, input_size_known, input_size, feedback,
              CRC, encrypt_pack, output_size, compression_ok);
-          zip_type := Compression_format_code.shrink_code;
+          zip_type := Compression_Format_Codes.shrink_code;
 
         when Reduction_Method =>
           Zip.Compress.Reduce
             (input, output, input_size_known, input_size, feedback,
              actual_method,
              CRC, encrypt_pack, output_size, compression_ok);
-          zip_type := Compression_format_code.reduce_code +
+          zip_type := Compression_Format_Codes.reduce_code +
             Unsigned_16
               (Compression_Method'Pos (actual_method) -
                Compression_Method'Pos (Reduce_1));
@@ -200,28 +200,28 @@ package body Zip.Compress is
             (input, output, input_size_known, input_size, feedback,
              actual_method,
              CRC, encrypt_pack, output_size, compression_ok);
-          zip_type := Compression_format_code.deflate_code;
+          zip_type := Compression_Format_Codes.deflate_code;
 
         when BZip2_Method =>
           Zip.Compress.BZip2_E
             (input, output, input_size_known, input_size, feedback,
              actual_method,
              CRC, encrypt_pack, output_size, compression_ok);
-          zip_type := Compression_format_code.bzip2_code;
+          zip_type := Compression_Format_Codes.bzip2_code;
 
         when LZMA_Method =>
           Zip.Compress.LZMA_E
             (input, output, input_size_known, input_size, feedback,
              actual_method,
              CRC, encrypt_pack, output_size, compression_ok);
-          zip_type := Compression_format_code.lzma_code;
+          zip_type := Compression_Format_Codes.lzma_code;
 
         when PPMd_Method =>
           Zip.Compress.PPMd_E
             (input, output, input_size_known, input_size, feedback,
              actual_method,
              CRC, encrypt_pack, output_size, compression_ok);
-          zip_type := Compression_format_code.ppmd_code;
+          zip_type := Compression_Format_Codes.ppmd_code;
       end case;
       CRC := Final (CRC);
       --

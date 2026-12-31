@@ -212,7 +212,7 @@ package body Zip.Create is
         cfh : Central_File_Header renames Info.Contains (Last).head;
         shi : Local_File_Header renames cfh.short_info;
         extra_field_policy : Extra_Field_Policy_Kind;
-        use Compression_format_code;
+        use Compression_Format_Codes;
       begin
         --  Administration - continued
         if Zip_Streams.Is_Unicode_Name (Stream) then

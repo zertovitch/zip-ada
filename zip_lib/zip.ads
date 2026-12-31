@@ -203,17 +203,18 @@ package Zip is
   --  about the compressed entry.
   generic
     with procedure Action
-      (name             : String;  --  'name' is compressed entry's name
-       file_index       : Zip_Streams.ZS_Index_Type;
-       comp_size        : Zip_64_Data_Size_Type;
-       uncomp_size      : Zip_64_Data_Size_Type;
-       crc_32           : Interfaces.Unsigned_32;
-       date_time        : Time;
-       method           : PKZip_Format;
-       name_encoding    : Zip_Name_Encoding;
-       read_only        : Boolean;
-       encrypted_2_x    : Boolean;  --  PKZip 2.x encryption
-       user_code        : in out Integer);
+      (name                    : in     String;  --  'name' is compressed entry's name
+       file_index              : in     Zip_Streams.ZS_Index_Type;
+       comp_size               : in     Zip_64_Data_Size_Type;
+       uncomp_size             : in     Zip_64_Data_Size_Type;
+       crc_32                  : in     Interfaces.Unsigned_32;
+       date_time               : in     Time;
+       compression_format      : in     PKZip_Format;
+       compression_format_code : in     Natural;  --  Useful if format is unknown
+       name_encoding           : in     Zip_Name_Encoding;
+       read_only               : in     Boolean;
+       encrypted_2_x           : in     Boolean;  --  PKZip 2.x encryption
+       user_code               : in out Integer);
   --
   procedure Traverse_Verbose (z : Zip_Info);
 
@@ -391,8 +392,8 @@ package Zip is
   --  Information about this package - e.g., for an "about" box  --
   -----------------------------------------------------------------
 
-  version   : constant String := "63";
-  reference : constant String := "29-Dec-2026";
+  version   : constant String := "64, preview 1";
+  reference : constant String := "31-Dec-2026";
   --  Hopefully the latest version can be acquired from one of those URLs:
   web       : constant String := "https://unzip-ada.sourceforge.io/";
   web2      : constant String := "https://sourceforge.net/projects/unzip-ada/";
@@ -434,19 +435,20 @@ private
   type p_Dir_node is access Dir_node;
 
   type Dir_node (name_len : Natural) is record
-    left, right      : p_Dir_node;
-    dico_name        : String (1 .. name_len);  --  UPPER if case-insensitive search
-    file_name        : String (1 .. name_len);
-    file_index       : Zip_Streams.ZS_Index_Type;
-    comp_size        : Zip_64_Data_Size_Type;
-    uncomp_size      : Zip_64_Data_Size_Type;
-    crc_32           : Interfaces.Unsigned_32;
-    date_time        : Time;
-    method           : PKZip_Format;
-    name_encoding    : Zip_Name_Encoding;
-    read_only        : Boolean;  --  TBD: attributes of most supported systems
-    encrypted_2_x    : Boolean;
-    user_code        : Integer;
+    left, right             : p_Dir_node;
+    dico_name               : String (1 .. name_len);  --  UPPER if case-insensitive search
+    file_name               : String (1 .. name_len);
+    file_index              : Zip_Streams.ZS_Index_Type;
+    comp_size               : Zip_64_Data_Size_Type;
+    uncomp_size             : Zip_64_Data_Size_Type;
+    crc_32                  : Interfaces.Unsigned_32;
+    date_time               : Time;
+    compression_format      : PKZip_Format;
+    compression_format_code : Natural;
+    name_encoding           : Zip_Name_Encoding;
+    read_only               : Boolean;  --  TBD: attributes of most supported systems
+    encrypted_2_x           : Boolean;
+    user_code               : Integer;
   end record;
 
   type Zip_archive_format_type is (Zip_32, Zip_64);
@@ -492,7 +494,7 @@ private
   --  Codes for compression formats in Zip archives
   --  See PKWARE's Appnote, "4.4.5 compression method"
   --
-  package Compression_format_code is
+  package Compression_Format_Codes is
     store_code        : constant :=  0;
     shrink_code       : constant :=  1;
     reduce_code       : constant :=  2;
@@ -508,6 +510,6 @@ private
     jpeg_code         : constant := 96;
     wavpack_code      : constant := 97;
     ppmd_code         : constant := 98;
-  end Compression_format_code;
+  end Compression_Format_Codes;
 
 end Zip;

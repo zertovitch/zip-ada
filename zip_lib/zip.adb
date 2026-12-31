@@ -179,39 +179,41 @@ package body Zip is
      duplicate_names : in     Duplicate_name_policy := error_on_duplicate)
   is
     procedure Insert
-      (dico_name        : String; -- UPPER if case-insensitive search
-       file_name        : String;
-       file_index       : Zip_Streams.ZS_Index_Type;
+      (dico_name               : in     String; -- UPPER if case-insensitive search
+       file_name               : in     String;
+       file_index              : in     Zip_Streams.ZS_Index_Type;
        comp_size,
-       uncomp_size      : Zip_64_Data_Size_Type;
-       crc_32           : Unsigned_32;
-       date_time        : Time;
-       method           : PKZip_Format;
-       name_encoding    : Zip_Name_Encoding;
-       read_only        : Boolean;
-       encrypted_2_x    : Boolean;
-       root_node        : in out p_Dir_node)
+       uncomp_size             : in     Zip_64_Data_Size_Type;
+       crc_32                  : in     Unsigned_32;
+       date_time               : in     Time;
+       compression_format      : in     PKZip_Format;
+       compression_format_code : in     Natural;
+       name_encoding           : in     Zip_Name_Encoding;
+       read_only               : in     Boolean;
+       encrypted_2_x           : in     Boolean;
+       root_node               : in out p_Dir_node)
     is
       procedure Insert_into_tree (node : in out p_Dir_node) is
       begin
         if node = null then
 
           node := new Dir_node'
-            ((name_len          => file_name'Length,
-               left              => null,
-               right             => null,
-               dico_name         => dico_name,
-               file_name         => file_name,
-               file_index        => file_index,
-               comp_size         => comp_size,
-               uncomp_size       => uncomp_size,
-               crc_32            => crc_32,
-               date_time         => date_time,
-               method            => method,
-               name_encoding     => name_encoding,
-               read_only         => read_only,
-               encrypted_2_x     => encrypted_2_x,
-               user_code         => 0));
+            ((name_len                => file_name'Length,
+              left                    => null,
+              right                   => null,
+              dico_name               => dico_name,
+              file_name               => file_name,
+              file_index              => file_index,
+              comp_size               => comp_size,
+              uncomp_size             => uncomp_size,
+              crc_32                  => crc_32,
+              date_time               => date_time,
+              compression_format      => compression_format,
+              compression_format_code => compression_format_code,
+              name_encoding           => name_encoding,
+              read_only               => read_only,
+              encrypted_2_x           => encrypted_2_x,
+              user_code               => 0));
 
         elsif dico_name > node.dico_name then
           Insert_into_tree (node.right);
@@ -287,21 +289,22 @@ package body Zip is
               header.comment_length));
 
         --  Now the whole i_th central directory entry is behind
-        Insert (dico_name   => Normalize (this_name, case_sensitive),
-                file_name   => Normalize (this_name, True),
-                file_index  => Zip_Streams.ZS_Index_Type (1 + header.local_header_offset) +
-                               the_end.offset_shifting,
-                comp_size   => header.short_info.dd.compressed_size,
-                uncomp_size => header.short_info.dd.uncompressed_size,
-                crc_32      => header.short_info.dd.crc_32,
-                date_time   => header.short_info.file_timedate,
-                method      => Format_from_Code (header.short_info.zip_type),
+        Insert (dico_name               => Normalize (this_name, case_sensitive),
+                file_name               => Normalize (this_name, True),
+                file_index              => Zip_Streams.ZS_Index_Type (1 + header.local_header_offset) +
+                                           the_end.offset_shifting,
+                comp_size               => header.short_info.dd.compressed_size,
+                uncomp_size             => header.short_info.dd.uncompressed_size,
+                crc_32                  => header.short_info.dd.crc_32,
+                date_time               => header.short_info.file_timedate,
+                compression_format      => Format_from_Code (header.short_info.zip_type),
+                compression_format_code => Natural (header.short_info.zip_type),
                 name_encoding =>
                   boolean_to_encoding
                     ((header.short_info.bit_flag and
                       Zip.Headers.Language_Encoding_Flag_Bit) /= 0),
-                read_only   => header.made_by_version / 256 = 0 and  --  DOS-like
-                               (header.external_attributes and 1) = 1,
+                read_only => header.made_by_version / 256 = 0 and  --  DOS-like
+                             (header.external_attributes and 1) = 1,
                 encrypted_2_x =>
                   (header.short_info.bit_flag and Zip.Headers.Encryption_Flag_Bit) /= 0,
                 root_node     => p);
@@ -488,7 +491,8 @@ package body Zip is
          dn.uncomp_size,
          dn.crc_32,
          dn.date_time,
-         dn.method,
+         dn.compression_format,
+         dn.compression_format_code,
          dn.name_encoding,
          dn.read_only,
          dn.encrypted_2_x,
@@ -722,19 +726,21 @@ package body Zip is
     Found : exception;
 
     procedure Check_Entry
-      (entry_name          : in     String;  --  'name' is compressed entry's name
-       entry_index         : in     Zip_Streams.ZS_Index_Type;
-       entry_comp_size     : in     Zip_64_Data_Size_Type;
-       entry_uncomp_size   : in     Zip_64_Data_Size_Type;
-       entry_crc_32        : in     Interfaces.Unsigned_32;
-       date_time           : in     Time;
-       method              : in     PKZip_Format;
-       entry_name_encoding : in     Zip_Name_Encoding;
-       read_only           : in     Boolean;
-       encrypted_2_x       : in     Boolean;  --  PKZip 2.x encryption
-       entry_user_code     : in out Integer)
+      (entry_name              : in     String;  --  'name' is compressed entry's name
+       entry_index             : in     Zip_Streams.ZS_Index_Type;
+       entry_comp_size         : in     Zip_64_Data_Size_Type;
+       entry_uncomp_size       : in     Zip_64_Data_Size_Type;
+       entry_crc_32            : in     Interfaces.Unsigned_32;
+       date_time               : in     Time;
+       compression_format      : in     PKZip_Format;
+       compression_format_code : in     Natural;
+       entry_name_encoding     : in     Zip_Name_Encoding;
+       read_only               : in     Boolean;
+       encrypted_2_x           : in     Boolean;  --  PKZip 2.x encryption
+       entry_user_code         : in out Integer)
     is
-    pragma Unreferenced (date_time, method, read_only, encrypted_2_x, entry_user_code);
+    pragma Unreferenced
+      (date_time, compression_format, compression_format_code, read_only, encrypted_2_x, entry_user_code);
     begin
       if Discard_Path (entry_name) = simple_name then
         name_encoding := entry_name_encoding;
@@ -963,7 +969,7 @@ package body Zip is
   function Format_from_Code (x : Natural) return PKZip_Format is
     --  An enumeration clause might be more elegant instead of this function,
     --  but would need curiously an Unchecked_Conversion... (RM 13.4)
-    use Compression_format_code;
+    use Compression_Format_Codes;
   begin
     case x is
       when store_code      => return store;

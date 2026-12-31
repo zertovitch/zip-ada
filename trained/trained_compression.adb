@@ -34,7 +34,7 @@ with LZMA.Encoding, LZMA.Decoding;
 package body Trained_Compression is
 
   TC_dictionary_size : constant := 2 ** 19;  --  512 KB
-  TC_LZMA_level : constant LZMA.Encoding.Compression_level := LZMA.Encoding.Level_3;
+  TC_LZMA_level : constant LZMA.Encoding.Compression_Level := LZMA.Encoding.Level_3;
 
   --------------------
   -- Encode_Trainer --
