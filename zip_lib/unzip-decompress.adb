@@ -28,7 +28,14 @@
 --  NB: this is the MIT License, as found on the site
 --  http://www.opensource.org/licenses/mit-license.php
 
-with Zip.CRC_Crypto, UnZip.Decompress.Huffman, BZip2.Decoding, LZMA.Decoding, PPMd8.Decoding, Shrink;
+with
+  Zip.CRC_Crypto,
+  UnZip.Decompress.Huffman,
+  BZip2.Decoding,
+  LZMA.Decoding,
+  PPMd8.Decoding,
+  Shrink,
+  Zstandard.Decoding;
 
 with Ada.Exceptions, Ada.Streams.Stream_IO, Ada.Text_IO, Interfaces;
 
@@ -147,9 +154,10 @@ package body UnZip.Decompress is
       procedure Explode (literal_tree, slide_8_KB : Boolean);
       deflate_64_mode : Boolean := False;
       procedure Inflate;
-      procedure Bunzip2;      --  Nov-2009
-      procedure LZMA_Decode;  --  Jun-2014
-      procedure PPMd_Decode;  --  Dec-2026
+      procedure Bunzip2;           --  Nov-2009
+      procedure LZMA_Decode;       --  Jun-2014
+      procedure PPMd_Decode;       --  Dec-2026
+      procedure Zstandard_Decode;  --  Dec-2026
     end UnZ_Meth;
 
     procedure Process_feedback (new_bytes : Zip.Zip_64_Data_Size_Type) is
@@ -159,21 +167,23 @@ package body UnZip.Decompress is
       use Zip;
     begin
       if feedback = null or UnZ_Glob.uncompsize = 0 then
-        return; -- no feedback proc. or cannot calculate percentage
+        return;  --  No feedback proc. or cannot calculate percentage
       end if;
       UnZ_Glob.effective_writes := UnZ_Glob.effective_writes + new_bytes;
-      new_percents_done := Natural (
-        (100.0 * Float (UnZ_Glob.effective_writes)) / Float (UnZ_Glob.uncompsize)
-      );
+      new_percents_done :=
+        Natural
+          ((100.0 * Float (UnZ_Glob.effective_writes)) / Float (UnZ_Glob.uncompsize));
+
       if new_percents_done > UnZ_Glob.percents_done then
-        feedback (
-          percents_done => new_percents_done,
-          entry_skipped => False,
-          user_abort    => user_aborting
-        );
+        feedback
+          (percents_done => new_percents_done,
+           entry_skipped => False,
+           user_abort    => user_aborting);
+
         if user_aborting then
           raise User_abort;
         end if;
+
         UnZ_Glob.percents_done := new_percents_done;
       end if;
     end Process_feedback;
@@ -1969,6 +1979,25 @@ package body UnZip.Decompress is
           raise;
       end PPMd_Decode;
 
+      --------[ Method: Zstandard ]--------
+
+      procedure Zstandard_Decode is
+        procedure Decode_Stream is
+          new Zstandard.Decoding (UnZ_IO.Read_Byte_Decrypted, Write_Single_Byte);
+        size : Unsigned_64 := Unsigned_64 (UnZ_Glob.compsize);
+      begin
+        if is_encrypted and then size >= 12 then
+          size := size - 12;  --  Encryption header
+        end if;
+        Decode_Stream (size, size_is_known => not data_descriptor_after_data);
+        UnZ_IO.Flush (UnZ_Glob.slide_index);
+      exception
+        when E : Zstandard.Zstandard_Error =>
+          raise Zip.Archive_corrupted with "Zstandard error: " & Exception_Message (E);
+        when E : Zstandard.Zstandard_Not_Supported =>
+          raise UnZip.Unsupported_method with "Zstandard: " & Exception_Message (E);
+      end Zstandard_Decode;
+
     end UnZ_Meth;
 
     procedure Process_descriptor (dd : out Zip.Headers.Data_Descriptor) is
@@ -2067,6 +2096,7 @@ package body UnZip.Decompress is
         when Zip.bzip2_fmt  => UnZ_Meth.Bunzip2;
         when Zip.lzma_fmt  => UnZ_Meth.LZMA_Decode;
         when Zip.ppmd      => UnZ_Meth.PPMd_Decode;
+        when Zip.zstandard => UnZ_Meth.Zstandard_Decode;
         when others =>
           raise Unsupported_method with
             "Format/method " & Image (format) &
