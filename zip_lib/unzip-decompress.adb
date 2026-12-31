@@ -1982,8 +1982,28 @@ package body UnZip.Decompress is
       --------[ Method: Zstandard ]--------
 
       procedure Zstandard_Decode is
+        --  Copy a block of decompressed data into the slide, flushing when full.
+        procedure Write_Block (data : Zstandard.Byte_Array) is
+          from : Natural := data'First;
+          room, amount : Natural;
+        begin
+          while from <= data'Last loop
+            room := wsize - UnZ_Glob.slide_index;
+            amount := Natural'Min (room, data'Last - from + 1);
+            for i in 0 .. amount - 1 loop
+              UnZ_Glob.slide (UnZ_Glob.slide_index + i) := data (from + i);
+            end loop;
+            from := from + amount;
+            UnZ_Glob.slide_index := UnZ_Glob.slide_index + amount;
+            if UnZ_Glob.slide_index = wsize then
+              UnZ_IO.Flush (wsize);
+              UnZ_Glob.slide_index := 0;
+            end if;
+          end loop;
+        end Write_Block;
+
         procedure Decode_Stream is
-          new Zstandard.Decoding (UnZ_IO.Read_Byte_Decrypted, Write_Single_Byte);
+          new Zstandard.Decoding (UnZ_IO.Read_Byte_Decrypted, Write_Block);
         size : Unsigned_64 := Unsigned_64 (UnZ_Glob.compsize);
       begin
         if is_encrypted and then size >= 12 then

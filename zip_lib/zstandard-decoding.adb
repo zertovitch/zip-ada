@@ -12,7 +12,7 @@ is
 
   block_limit : constant := 2 ** 17;
 
-  type Bytes is array (Natural range <>) of U8;
+  subtype Bytes is Byte_Array;
   type Bytes_Access is access Bytes;
   procedure Dispose is new Ada.Unchecked_Deallocation (Bytes, Bytes_Access);
 
@@ -45,10 +45,11 @@ is
     return v;
   end Get_LE;
 
-  --  Ring buffer holding the last Window_Size bytes
+  --  Sliding window: the last Window_Size bytes are kept contiguous,
+  --  followed by the block being decoded.
   window      : Bytes_Access;
   window_pos  : Natural := 0;
-  frame_count : U64 := 0;  --  bytes produced in the current frame
+  frame_count : U64 := 0;  --  bytes produced by the finished blocks
 
   -----------
   -- XXH64 --
@@ -131,20 +132,6 @@ is
     return h xor Shift_Right (h, 32);
   end XX_Final;
 
-  procedure Emit (b : U8) is
-  begin
-    window (window_pos) := b;
-    window_pos := window_pos + 1;
-    if window_pos > window'Last then
-      window_pos := 0;
-    end if;
-    frame_count := frame_count + 1;
-    if checksum_wanted then
-      XX_Update (b);
-    end if;
-    Write_Byte (b);
-  end Emit;
-
   ----------------
   -- Bit reader --
   ----------------
@@ -181,23 +168,51 @@ is
 
   --  Backward bitstream, as used by FSE and Huffman coding
   type Backward is record
-    first, len : Natural;
-    pos        : Integer;  --  number of unread bits; negative: overflow
+    first : Natural;
+    pos   : Integer;  --  number of unread bits; negative: overflow
+    cache : U64;      --  the 'cnt' lowest bits are the next ones to be read
+    cnt   : Natural;
+    next  : Integer;  --  next byte to be loaded into the cache
   end record;
 
+  function Mask (n : Natural) return U64 is (Shift_Left (U64'(1), n) - 1);
+  pragma Inline (Mask);
+
   function Open (first, len : Natural) return Backward is
+    top : Natural;
   begin
     if len = 0 or else block (first + len - 1) = 0 then
       Fail ("bad bitstream end mark");
     end if;
-    return (first, len, 8 * (len - 1) + High_Bit (U64 (block (first + len - 1))));
+    top := High_Bit (U64 (block (first + len - 1)));
+    return (first => first,
+            pos   => 8 * (len - 1) + top,
+            cache => U64 (block (first + len - 1)),
+            cnt   => top,
+            next  => first + len - 2);
   end Open;
 
+  --  Read n <= 56 bits. Bits beyond the beginning of the stream are zeros.
   function Read (s : in out Backward; n : Natural) return U64 is
+    v : U64;
   begin
     s.pos := s.pos - n;
-    return Peek (s.first, s.len, s.pos, n);
+    if s.cnt < n then
+      while s.cnt <= 56 and then s.next >= s.first loop
+        s.cache := Shift_Left (s.cache, 8) or U64 (block (s.next));
+        s.next := s.next - 1;
+        s.cnt := s.cnt + 8;
+      end loop;
+      if s.cnt < n then
+        v := Shift_Left (s.cache and Mask (s.cnt), n - s.cnt);
+        s.cnt := 0;
+        return v;
+      end if;
+    end if;
+    s.cnt := s.cnt - n;
+    return Shift_Right (s.cache, s.cnt) and Mask (n);
   end Read;
+  pragma Inline (Read);
 
   ---------
   -- FSE --
@@ -427,11 +442,14 @@ is
     s     : Backward := Open (first, len);
     state : Natural := Natural (Read (s, huff_log));
     bits  : Natural;
+    table_mask : constant Natural := 2 ** huff_log - 1;
   begin
     for i in dest .. dest + amount - 1 loop
       literals (i) := huff (state).symbol;
       bits := huff (state).bits;
-      state := (state * 2 ** bits + Natural (Read (s, bits))) mod 2 ** huff_log;
+      state :=
+        Natural
+          ((Shift_Left (U64 (state), bits) or Read (s, bits)) and U64 (table_mask));
     end loop;
     if s.pos /= -huff_log then
       Fail ("Huffman stream not fully consumed");
@@ -475,16 +493,16 @@ is
       Need (header);
       v := Shift_Right (LE (block (0 .. header - 1)), 4);
       declare
-        width : constant Natural := (case header is when 3 => 10, when 4 => 14, when others => 18);
-        mask  : constant U64 := Shift_Left (U64'(1), width) - 1;
-        first : Natural := header;
-        tree  : Natural := 0;
+        width      : constant Natural := (case header is when 3 => 10, when 4 => 14, when others => 18);
+        bit_mask   : constant U64 := Shift_Left (U64'(1), width) - 1;
+        first      : Natural := header;
+        tree       : Natural := 0;
         part, last : Natural;
-        len   : array (1 .. 4) of Natural;
-        dest  : Natural := 0;
+        len        : array (1 .. 4) of Natural;
+        dest       : Natural := 0;
       begin
-        lit_count := Natural (v and mask);
-        comp      := Natural (Shift_Right (v, width) and mask);
+        lit_count := Natural (v and bit_mask);
+        comp      := Natural (Shift_Right (v, width) and bit_mask);
         streams   := (if format = 0 then 1 else 4);
         used := header + comp;
         Need (used);
@@ -590,25 +608,38 @@ is
       end case;
     end Set_Table;
 
-    procedure Put (b : U8) is
+    procedure Reserve (n : Natural) is
     begin
-      if produced >= block_max then
+      if n > block_max - produced then
         Fail ("block too large");
       end if;
-      produced := produced + 1;
-      Emit (b);
-    end Put;
+      produced := produced + n;
+    end Reserve;
 
     procedure Copy_Literals (n : Natural) is
     begin
       if n > lit_count - lit_pos then
         Fail ("not enough literals");
       end if;
-      for i in 1 .. n loop
-        Put (literals (lit_pos));
-        lit_pos := lit_pos + 1;
-      end loop;
+      Reserve (n);
+      window (window_pos .. window_pos + n - 1) := literals (lit_pos .. lit_pos + n - 1);
+      window_pos := window_pos + n;
+      lit_pos := lit_pos + n;
     end Copy_Literals;
+
+    procedure Copy_Match (offset, n : Natural) is
+      source : constant Natural := window_pos - offset;
+    begin
+      Reserve (n);
+      if offset >= n then
+        window (window_pos .. window_pos + n - 1) := window (source .. source + n - 1);
+      else  --  Overlapping copy: a repeated pattern
+        for i in 0 .. n - 1 loop
+          window (window_pos + i) := window (source + i);
+        end loop;
+      end if;
+      window_pos := window_pos + n;
+    end Copy_Match;
 
     b : Natural;
   begin
@@ -642,7 +673,7 @@ is
         ML_state : Natural := Natural (Read (s, ML_table.log));
         LL_code, OF_code, ML_code, idx : Natural;
         value, offset : U64;
-        lit_len, match_len, source : Natural;
+        lit_len, match_len : Natural;
       begin
         for i in 1 .. count loop
           LL_code := Natural (LL_table.e (LL_state).symbol);
@@ -672,18 +703,12 @@ is
             end if;
           end if;
           Copy_Literals (lit_len);
-          if offset = 0 or else offset > window_size or else offset > frame_count then
+          if offset = 0 or else offset > window_size
+            or else offset > frame_count + U64 (produced)
+          then
             Fail ("invalid match offset");
           end if;
-          --  offset <= window_size <= window'Length
-          source := (window_pos + (window'Length - Natural (offset))) mod window'Length;
-          for k in 1 .. match_len loop
-            Put (window (source));
-            source := source + 1;
-            if source > window'Last then
-              source := 0;
-            end if;
-          end loop;
+          Copy_Match (Natural (offset), match_len);
           if i < count then
             Update (LL_table, LL_state, s);
             Update (ML_table, ML_state, s);
@@ -715,7 +740,7 @@ is
     window_size : U64 := 0;
     content     : U64;
     header      : U64;
-    size, kind, block_max : Natural;
+    size, kind, block_max, capacity, start : Natural;
     b : U8;
   begin
     if descriptor / 8 mod 2 /= 0 then
@@ -741,9 +766,15 @@ is
       raise Zstandard_Not_Supported with "window too large:" & window_size'Image;
     end if;
     block_max := Natural (U64'Min (window_size, block_limit));
-    if window = null or else window'Length < Natural (window_size) then
+    --  Room for the window, plus some slack in order to move it rarely
+    capacity :=
+      Natural (window_size) +
+      Natural'Max
+        (block_max,
+         (if single then 0 else Natural'Max (Natural (window_size) / 4, 2 ** 20)));
+    if window = null or else window'Length < capacity then
       Dispose (window);
-      window := new Bytes (0 .. Natural (U64'Max (window_size, 1)) - 1);
+      window := new Bytes (0 .. capacity - 1);
     end if;
     window_pos  := 0;
     frame_count := 0;
@@ -760,22 +791,36 @@ is
       if kind = 3 or else size > block_max then
         Fail ("bad block header");
       end if;
+      if window_pos > window'Length - block_max then
+        --  Move the window back to the beginning of the buffer
+        window (0 .. Natural (window_size) - 1) :=
+          window (window_pos - Natural (window_size) .. window_pos - 1);
+        window_pos := Natural (window_size);
+      end if;
+      start := window_pos;
       case kind is
         when 0 =>  --  Raw
-          for i in 1 .. size loop
-            Emit (Get);
+          for i in start .. start + size - 1 loop
+            window (i) := Get;
           end loop;
+          window_pos := start + size;
         when 1 =>  --  RLE
           b := Get;
-          for i in 1 .. size loop
-            Emit (b);
-          end loop;
+          window (start .. start + size - 1) := (others => b);
+          window_pos := start + size;
         when others =>  --  Compressed
           for i in 0 .. size - 1 loop
             block (i) := Get;
           end loop;
           Decode_Block (size, block_max, window_size);
       end case;
+      frame_count := frame_count + U64 (window_pos - start);
+      if checksum_wanted then
+        for i in start .. window_pos - 1 loop
+          XX_Update (window (i));
+        end loop;
+      end if;
+      Write (window (start .. window_pos - 1));
       exit when header mod 2 = 1;  --  last block
     end loop;
     if fcs_bytes > 0 and then content /= frame_count then

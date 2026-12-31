@@ -4,7 +4,7 @@ with Interfaces;
 
 generic
   with function Read_Byte return Interfaces.Unsigned_8;
-  with procedure Write_Byte (b : Interfaces.Unsigned_8);
+  with procedure Write (data : Byte_Array);  --  Decompressed data, by blocks
 
 procedure Zstandard.Decoding
   (compressed_size : Interfaces.Unsigned_64;
