@@ -962,7 +962,7 @@ package body Zip is
       when jpeg_recomp => return "JPEG recompression";
       when wavpack     => return "WAVE recompression";
       when ppmd        => return "PPMd";
-      when unknown     => return "(unknown)";
+      when unknown     => return "Unknown";
     end case;
   end Image;
 
