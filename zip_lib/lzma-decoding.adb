@@ -233,28 +233,23 @@ package body LZMA.Decoding is
           --  The probabilities used for decoding this literal assume
           --  that the current literal sequence resembles to the last
           --  distance-length copied sequence.
+          --  Method from LzmaDec.c (7-Zip), without data-dependent jumps:
+          --  offs is 16#100# as long as the decoded bits are the same
+          --  as the match byte's bits, and 0 after the first difference.
           --
-          match_byte     : UInt32 := UInt32 (Get_Byte (dist => rep0 + 1));
-          match_bit      : UInt32;    --  either 0 or 16#100#
-          prob_idx_match : Integer;   --  either 0 (normal case without match), 16#100# or 16#200#
-          bit_a, bit_b   : Unsigned;
+          match_byte : Unsigned := Unsigned (Get_Byte (dist => rep0 + 1));
+          offs       : Unsigned := 16#100#;
+          match_bit  : Unsigned;  --  either 0 or offs
+          prev_offs  : Unsigned;
         begin
           loop
             match_byte := match_byte + match_byte;
-            match_bit  := match_byte and 16#100#;
-            prob_idx_match := Integer (16#100# + match_bit);
-            Decode_Bit (probs.lit (probs_idx + prob_idx_match + Integer (symbol)), bit_a);
-            symbol := (2 * symbol) or bit_a;
+            prev_offs  := offs;
+            match_bit  := match_byte and offs;
+            Decode_Tree_Bit (probs.lit (probs_idx + Integer (offs + match_bit + symbol)), symbol);
+            --  Keep offs if the decoded bit equals the match bit, otherwise set it to 0.
+            offs := match_bit xor (prev_offs and ((symbol and 1) - 1));
             exit when symbol >= 16#100#;
-            if match_bit /= Shift_Left (UInt32 (bit_a), 8) then
-              --  No bit match, then give up byte match
-              loop
-                Decode_Bit (probs.lit (probs_idx + Integer (symbol)), bit_b);
-                symbol := (2 * symbol) or bit_b;
-                exit when symbol >= 16#100#;
-              end loop;
-              exit;
-            end if;
           end loop;
         end;
       end if;
