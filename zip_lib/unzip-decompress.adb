@@ -30,6 +30,7 @@
 
 with
   Zip.CRC_Crypto,
+  UnZip.Decompress.Flat_Huffman,
   UnZip.Decompress.Huffman,
   BZip2.Decoding,
   LZMA.Decoding,
@@ -1471,13 +1472,31 @@ package body UnZip.Decompress is
       lt_count_dyn, dl_count_dyn,
       lt_count_fix, dl_count_fix : Long_Integer := 0;  --  Statistics of LZ codes per block
 
-      procedure Inflate_Codes (Tl, Td : p_Table_list; Bl, Bd : Integer) is
-        CT      : p_HufT_table;       -- current table
-        CT_idx  : Natural;            -- current table's index
+      procedure Inflate_Codes
+        (Tl, Td : in     Flat_Huffman.Decoding_Table;
+         Bl, Bd : in     Natural)
+      is
+        use Flat_Huffman;
+        t       : Table_Entry;
         length  : Natural;
-        E       : Integer;      -- table entry flag/number of extra bits
         W       : Integer := UnZ_Glob.slide_index;  -- more local variable for slide index
         literal : Zip.Byte;
+
+        --  Decode the next symbol: one table access, two for the long codes.
+        procedure Decode_Symbol
+          (table : in Decoding_Table; root : in Natural; result : out Table_Entry)
+        is
+          pragma Inline (Decode_Symbol);
+        begin
+          result := table (UnZ_IO.Bit_buffer.Read (root));
+          if result.op >= sub_table then
+            UnZ_IO.Bit_buffer.Dump (root);
+            result := table
+              (Natural (result.value) +
+               UnZ_IO.Bit_buffer.Read (Natural (result.op) - sub_table));
+          end if;
+          UnZ_IO.Bit_buffer.Dump (Natural (result.bits));
+        end Decode_Symbol;
       begin
         if some_trace then
           lt_count_0 := lt_count;
@@ -1488,31 +1507,11 @@ package body UnZip.Decompress is
         --  inflate the coded data
         main_loop :
         while not Zip_EOF loop
-          if Tl = null then
-            raise Zip.Archive_Corrupted with
-              "Null table list (on data decoding, Huffman tree for literals or LZ lengths)";
-          end if;
-          CT := Tl.table;
-          CT_idx := UnZ_IO.Bit_buffer.Read (Bl);
-          loop
-            E := CT (CT_idx).extra_bits;
-            exit when E <= 16;
-            if E = invalid then
-              raise Zip.Archive_Corrupted;
-            end if;
+          Decode_Symbol (Tl, Bl, t);
 
-            --  then it's a literal
-            UnZ_IO.Bit_buffer.Dump (CT (CT_idx).bits);
-            E := E - 16;
-            CT := CT (CT_idx).next_table;
-            CT_idx := UnZ_IO.Bit_buffer.Read (E);
-          end loop;
-
-          UnZ_IO.Bit_buffer.Dump (CT (CT_idx).bits);
-
-          case E is
-            when 16 =>      --  CT(CT_idx).N is a Literal (code 0 .. 255)
-              literal := Zip.Byte (CT (CT_idx).n);
+          case t.op is
+            when Flat_Huffman.literal_symbol =>
+              literal := Zip.Byte (t.value);
               if some_trace then
                 lt_count := lt_count + 1;
                 Ada.Text_IO.Put (LZ77_dump, "Lit" & Zip.Byte'Image (literal));
@@ -1525,43 +1524,31 @@ package body UnZip.Decompress is
               W := W + 1;
               UnZ_IO.Flush_if_full (W);
 
-            when 15 =>      --  End of block (EOB, code 256)
+            when end_of_block =>
               if full_trace then
-                Ada.Text_IO.Put_Line ("Exit  Inflate_codes, e=15 -> EOB");
+                Ada.Text_IO.Put_Line ("Exit  Inflate_codes -> EOB");
               end if;
               exit main_loop;
 
-            when others =>  --  We have a length/distance code
+            when 0 .. max_extra_bits =>  --  We have a length/distance code
               if some_trace then
                 dl_count := dl_count + 1;
               end if;
               --  Get length of block to copy:
-              length := CT (CT_idx).n + UnZ_IO.Bit_buffer.Read_and_dump (E);
-
+              length := Natural (t.value) + UnZ_IO.Bit_buffer.Read_and_dump (Natural (t.op));
               --  Decode distance of block to copy:
-              if Td = null then
-                raise Zip.Archive_Corrupted with
-                  "Null table list (on data decoding, Huffman tree for LZ distances)";
+              Decode_Symbol (Td, Bd, t);
+              if t.op > max_extra_bits then
+                raise Zip.Archive_Corrupted with "Invalid distance code";
               end if;
-              CT := Td.table;
-              CT_idx := UnZ_IO.Bit_buffer.Read (Bd);
-              loop
-                E := CT (CT_idx).extra_bits;
-                exit when E <= 16;
-                if E = invalid then
-                  raise Zip.Archive_Corrupted;
-                end if;
-                UnZ_IO.Bit_buffer.Dump (CT (CT_idx).bits);
-                E := E - 16;
-                CT := CT (CT_idx).next_table;
-                CT_idx := UnZ_IO.Bit_buffer.Read (E);
-              end loop;
-              UnZ_IO.Bit_buffer.Dump (CT (CT_idx).bits);
               UnZ_IO.Copy (
-                distance    => CT (CT_idx).n + UnZ_IO.Bit_buffer.Read_and_dump (E),
+                distance    => Natural (t.value) + UnZ_IO.Bit_buffer.Read_and_dump (Natural (t.op)),
                 copy_length => length,
                 index       => W
               );
+
+            when others =>
+              raise Zip.Archive_Corrupted with "Invalid literal/length code";
           end case;
         end loop main_loop;
 
@@ -1603,77 +1590,24 @@ package body UnZip.Decompress is
         end if;
       end Inflate_stored_block;
 
-      --  Copy lengths for literal codes 257..285
-
-      copy_lengths_literal : Length_array (0 .. 30) :=
-             (3,  4,  5,  6,  7,  8,  9, 10, 11, 13, 15, 17, 19, 23, 27, 31,
-             35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258, 0, 0);
-
-      --  Extra bits for literal codes 257..285
-
-      extra_bits_literal : Length_array (0 .. 30) :=
-              (0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2,
-               3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0, invalid, invalid);
-
-      --  Copy offsets for distance codes 0..29 (30..31: deflate_64)
-
-      copy_offset_distance : constant Length_array (0 .. 31) :=
-            (1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193,
-             257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145,
-             8193, 12289, 16385, 24577, 32769, 49153);
-
-      --  Extra bits for distance codes
-
-      extra_bits_distance : constant Length_array (0 .. 31) :=
-            (0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6,
-             7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14);
-
-      max_dist : Integer := 29;  --  changed to 31 for deflate_64
-
-      length_list_for_fixed_block_literals : constant Length_array (0 .. 287) :=
-          (0 .. 143 => 8, 144 .. 255 => 9, 256 .. 279 => 7, 280 .. 287 => 8);
-
       procedure Inflate_fixed_block is
-        Tl,                        --   literal/length code table
-            Td : p_Table_list;            --  distance code table
-        Bl, Bd : Integer;          --  lookup bits for tl/bd
-        huft_incomplete : Boolean;
+        Tl, Td     : Flat_Huffman.Decoding_Table;
+        Bl         : Natural := 9;
+        Bd         : Natural := 5;
+        incomplete : Boolean;
       begin
         if some_trace then
           Ada.Text_IO.Put_Line ("Begin Inflate_fixed_block");
         end if;
-        --  Make a complete, but wrong [why ?] code set (see Appnote: 5.5.2, RFC 1951: 3.2.6)
-        Bl := 7;
-        HufT_build (
-          length_list_for_fixed_block_literals, 257, copy_lengths_literal,
-          extra_bits_literal, Tl, Bl, huft_incomplete
-        );
-        --  Make an incomplete code set (see Appnote: 5.5.2, RFC 1951: 3.2.6)
-        Bd := 5;
-        begin
-          HufT_build (
-            (0 .. max_dist => 5), 0,
-            copy_offset_distance, extra_bits_distance,
-            Td, Bd, huft_incomplete
-          );
-          if huft_incomplete then
-            if full_trace then
-              Ada.Text_IO.Put_Line (
-                "td is incomplete, pointer=null: " &
-                Boolean'Image (Td = null)
-              );
-            end if;
-          end if;
-        exception
-          when huft_out_of_memory | huft_error =>
-            HufT_free (Tl);
-            raise Zip.Archive_Corrupted;
-        end;
+        --  See Appnote: 5.5.2, RFC 1951: 3.2.6. The codes 286, 287, and,
+        --  except for Deflate_64, the distances 30, 31, are invalid.
+        Flat_Huffman.Build
+          ((0 .. 143 => 8, 144 .. 255 => 9, 256 .. 279 => 7, 280 .. 287 => 8),
+           Flat_Huffman.literals_and_lengths, deflate_64_mode, Tl, Bl, incomplete);
+        Flat_Huffman.Build
+          ((0 .. 31 => 5), Flat_Huffman.distances, deflate_64_mode, Td, Bd, incomplete);
         --  Decompress the block's data, until an end-of-block code.
         Inflate_Codes (Tl, Td, Bl, Bd);
-        --  Done with this block, free resources.
-        HufT_free (Tl);
-        HufT_free (Td);
         if some_trace then
           Ada.Text_IO.Put_Line ("End   Inflate_fixed_block");
           lt_count_fix := lt_count_fix + (lt_count - lt_count_0);
@@ -1692,21 +1626,19 @@ package body UnZip.Decompress is
         current_length : Natural;
         defined, number_of_lengths : Natural;
 
-        Tl,                             -- literal/length code tables
-          Td : p_Table_list;            -- distance code tables
+        Tl,                             -- literal/length code table
+          Td : Flat_Huffman.Decoding_Table;  -- distance code table
+        t  : Flat_Huffman.Table_Entry;
 
-        CT     : p_HufT_table;       -- current table
-        CT_idx : Natural;            -- current table's index
-
-        Bl, Bd : Integer;                  -- lookup bits for tl/bd
+        Bl, Bd : Natural;                  -- lookup bits for tl/bd
         Nb : Natural;  -- number of bit length codes
         Nl : Natural;  -- number of literal length codes
         Nd : Natural;  -- number of distance codes
 
         --  literal/length and distance code lengths
-        Ll : Length_array (0 .. 288 + 32 - 1) := (others => 0);
+        Ll : Flat_Huffman.Code_Length_Array (0 .. 288 + 32 - 1) := (others => 0);
 
-        huft_incomplete : Boolean;
+        incomplete : Boolean;
 
         procedure Repeat_length_code (amount : Natural) is
         begin
@@ -1741,18 +1673,11 @@ package body UnZip.Decompress is
 
         --  Build decoding table for trees--single level, 7 bit lookup
         Bl := 7;
-        begin
-          HufT_build (
-            Ll (0 .. 18), 19, empty, empty, Tl, Bl, huft_incomplete
-          );
-          if huft_incomplete then
-            HufT_free (Tl);
-            raise Zip.Archive_Corrupted with "Incomplete code set for compression structure";
-          end if;
-        exception
-          when others =>
-            raise Zip.Archive_Corrupted with "Error when building tables for compression structure";
-        end;
+        Flat_Huffman.Build
+          (Ll (0 .. 18), Flat_Huffman.code_lengths, deflate_64_mode, Tl, Bl, incomplete);
+        if incomplete then
+          raise Zip.Archive_Corrupted with "Incomplete code set for compression structure";
+        end if;
 
         --  Read in the compression structure: literal and distance code lengths
         number_of_lengths := Nl + Nd;
@@ -1760,17 +1685,15 @@ package body UnZip.Decompress is
         current_length := 0;
 
         while  defined < number_of_lengths  loop
-          if Tl = null then
-            raise Zip.Archive_Corrupted with
-            "Null table list (on compression structure)";
+          t := Tl (UnZ_IO.Bit_buffer.Read (Bl));
+          if t.op /= Flat_Huffman.literal_symbol then
+            raise Zip.Archive_Corrupted with "Illegal code in compression structure";
           end if;
-          CT := Tl.table;
-          CT_idx := UnZ_IO.Bit_buffer.Read (Bl);
-          UnZ_IO.Bit_buffer.Dump (CT (CT_idx).bits);
+          UnZ_IO.Bit_buffer.Dump (Natural (t.bits));
 
-          case CT (CT_idx).n is
+          case t.value is
             when 0 .. 15 =>     --  Length of code for symbol of index 'defined', in bits (0..15)
-              current_length := CT (CT_idx).n;
+              current_length := Natural (t.value);
               Ll (defined) := current_length;
               defined := defined + 1;
             when 16 =>          --  16 means: repeat last bit length 3 to 6 times
@@ -1791,12 +1714,9 @@ package body UnZip.Decompress is
             when others =>      --  Shouldn't occur if this tree is correct
               raise Zip.Archive_Corrupted with
                 "Illegal data for compression structure (values should be in the range 0 .. 18): "
-                & Integer'Image (CT (CT_idx).n);
+                & Interfaces.Unsigned_16'Image (t.value);
           end case;
         end loop;
-        --  Free the Huffman tree that was used for decoding the compression
-        --  structure, which is contained now in Ll.
-        HufT_free (Tl);
         if Ll (256) = 0 then
           --  No code length for the End-Of-Block symbol, implies infinite stream!
           --  This case is unspecified but obviously we must stop here.
@@ -1804,45 +1724,24 @@ package body UnZip.Decompress is
         end if;
         --  Build the decoding tables for literal/length codes
         Bl := Lbits;
-        begin
-          HufT_build (
-            Ll (0 .. Nl - 1), 257,
-            copy_lengths_literal, extra_bits_literal,
-            Tl, Bl, huft_incomplete
-          );
-          if huft_incomplete then
-            HufT_free (Tl);
-            raise Zip.Archive_Corrupted with "Incomplete code set for literals/lengths";
-          end if;
-        exception
-          when others =>
-            raise Zip.Archive_Corrupted with "Error when building tables for literals/lengths";
-        end;
+        Flat_Huffman.Build
+          (Ll (0 .. Nl - 1), Flat_Huffman.literals_and_lengths, deflate_64_mode, Tl, Bl, incomplete);
+        if incomplete then
+          raise Zip.Archive_Corrupted with "Incomplete code set for literals/lengths";
+        end if;
         --  Build the decoding tables for distance codes
         Bd := Dbits;
-        begin
-          HufT_build (
-            Ll (Nl .. Nl + Nd - 1), 0,
-            copy_offset_distance, extra_bits_distance,
-            Td, Bd, huft_incomplete
-          );
-          if huft_incomplete then
-            if deflate_strict then
-              raise Zip.Archive_Corrupted with "Incomplete code set for distances";
-            elsif some_trace then  --  not deflate_strict => don't stop
-              Ada.Text_IO.Put_Line ("Huffman tree incomplete - PKZIP 1.93a bug workaround");
-            end if;
+        Flat_Huffman.Build
+          (Ll (Nl .. Nl + Nd - 1), Flat_Huffman.distances, deflate_64_mode, Td, Bd, incomplete);
+        if incomplete then
+          if deflate_strict then
+            raise Zip.Archive_Corrupted with "Incomplete code set for distances";
+          elsif some_trace then  --  not deflate_strict => don't stop
+            Ada.Text_IO.Put_Line ("Huffman tree incomplete - PKZIP 1.93a bug workaround");
           end if;
-        exception
-          when huft_out_of_memory | huft_error =>
-            HufT_free (Tl);
-            raise Zip.Archive_Corrupted with "Error when building tables for distances";
-        end;
+        end if;
         --  Decompress the block's data, until an end-of-block code.
         Inflate_Codes (Tl, Td, Bl, Bd);
-        --  Done with this block, free resources.
-        HufT_free (Tl);
-        HufT_free (Td);
         if some_trace then
           Ada.Text_IO.Put_Line ("End   Inflate_dynamic_block");
           lt_count_dyn := lt_count_dyn + (lt_count - lt_count_0);
@@ -1867,16 +1766,16 @@ package body UnZip.Decompress is
         is_last_block : Boolean;
         blocks, blocks_fix, blocks_dyn : Long_Integer := 0;
       begin
-        if deflate_64_mode then
-          copy_lengths_literal (28) := 3;  --  instead of 258
-          extra_bits_literal (28) := 16;   --  instead of 0
-          max_dist := 31;
-        end if;
-        loop
-          blocks := blocks + 1;
-          Inflate_Block (is_last_block, blocks_fix, blocks_dyn);
-          exit when is_last_block;
-        end loop;
+        begin
+          loop
+            blocks := blocks + 1;
+            Inflate_Block (is_last_block, blocks_fix, blocks_dyn);
+            exit when is_last_block;
+          end loop;
+        exception
+          when Flat_Huffman.table_error =>
+            raise Zip.Archive_Corrupted with "Inflate: bad set of Huffman codes";
+        end;
         UnZ_IO.Flush (UnZ_Glob.slide_index);
         UnZ_Glob.slide_index := 0;
         if some_trace then
