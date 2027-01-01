@@ -192,12 +192,36 @@ is
             next  => first + len - 2);
   end Open;
 
+  --  The 8 bytes of the block ending at index i (little-endian).
+  --  The caller ensures that i - 7 and i are within the block.
+  function Word_Ending_At (i : Natural) return U64 is
+    pragma Suppress (All_Checks);
+    function B (k : Natural) return U64 is (U64 (block (i - 7 + k)));
+    pragma Inline (B);
+  begin
+    return B (0) or Shift_Left (B (1), 8) or Shift_Left (B (2), 16) or
+           Shift_Left (B (3), 24) or Shift_Left (B (4), 32) or
+           Shift_Left (B (5), 40) or Shift_Left (B (6), 48) or
+           Shift_Left (B (7), 56);
+  end Word_Ending_At;
+  pragma Inline (Word_Ending_At);
+
   --  Read n <= 56 bits. Bits beyond the beginning of the stream are zeros.
   function Read (s : in out Backward; n : Natural) return U64 is
     v : U64;
   begin
     s.pos := s.pos - n;
     if s.cnt < n then
+      if s.next - s.first >= 7 then  --  Load several bytes at once
+        declare
+          k : constant Natural := (64 - s.cnt) / 8;  --  k >= 1 since cnt < n <= 56
+        begin
+          s.cache := Shift_Left (s.cache, 8 * k) or
+                     Shift_Right (Word_Ending_At (s.next), 64 - 8 * k);
+          s.next := s.next - k;
+          s.cnt := s.cnt + 8 * k;
+        end;
+      end if;
       while s.cnt <= 56 and then s.next >= s.first loop
         s.cache := Shift_Left (s.cache, 8) or U64 (block (s.next));
         s.next := s.next - 1;
