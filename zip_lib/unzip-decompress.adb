@@ -38,6 +38,9 @@ with
   Shrink,
   Zstandard.Decoding;
 
+with Ada.Unchecked_Conversion,
+     System;
+
 with Ada.Exceptions, Ada.Streams.Stream_IO, Ada.Text_IO, Interfaces;
 
 package body UnZip.Decompress is
@@ -118,6 +121,9 @@ package body UnZip.Decompress is
           pragma Inline (Read_inverted);
         --  Dump n bits no longer needed from the bit buffer
         procedure Dump (n : Natural);
+        --  Hand over the bits to the fast Deflate loop, and take them back.
+        procedure Get_State (bits : out Unsigned_64; count : out Natural);
+        procedure Set_State (bits : in Unsigned_64; count : in Natural);
           pragma Inline (Dump);
         procedure Dump_to_byte_boundary;
         function Read_and_dump (n : Natural) return Integer;
@@ -299,6 +305,18 @@ package body UnZip.Decompress is
           B := Shift_Right (B, n);
           K := K - n;
         end Dump;
+
+        procedure Get_State (bits : out Unsigned_64; count : out Natural) is
+        begin
+          bits  := Unsigned_64 (B);
+          count := K;
+        end Get_State;
+
+        procedure Set_State (bits : in Unsigned_64; count : in Natural) is
+        begin
+          K := count;
+          B := Unsigned_32 (bits and (Shift_Left (Unsigned_64 (1), count) - 1));
+        end Set_State;
 
         procedure Dump_to_byte_boundary is
         begin
@@ -1497,6 +1515,142 @@ package body UnZip.Decompress is
           end if;
           UnZ_IO.Bit_buffer.Dump (Natural (result.bits));
         end Decode_Symbol;
+
+        --  Fast loop: the bit buffer, its count and the slide index are local, and
+        --  there are no end-of-input or flush checks for each symbol. It runs only
+        --  while there are enough input bytes and enough room in the slide.
+        --  The rest is left to the careful loop.
+
+        max_match : constant := 258;  --  Deflate_64, with longer matches, is excluded.
+
+        procedure Inflate_Codes_Fast (end_of_block_reached : out Boolean) is
+          subtype Eight_Bytes is Zip.Byte_Buffer (0 .. 7);
+          function To_U64 is new Ada.Unchecked_Conversion (Eight_Bytes, Unsigned_64);
+
+          bits        : Unsigned_64;
+          count       : Natural;
+          start_pos   : constant Natural := UnZ_Glob.inpos;
+          pos         : Natural := start_pos;
+          --  There can be two refills per iteration, each one reading 8 bytes
+          --  and advancing by at most 7 bytes.
+          last_pos    : constant Integer := UnZ_Glob.readpos - 14;
+          idx         : Natural := W;
+          e           : Table_Entry;
+          len, dist   : Natural;
+          give_back   : Natural;
+
+          --  Fill the bit buffer with at least 56 bits.
+          procedure Refill is
+            pragma Inline (Refill);
+            chunk : Unsigned_64;
+          begin
+            if System."=" (System.Default_Bit_Order, System.Low_Order_First) then
+              chunk := To_U64 (Eight_Bytes (UnZ_Glob.inbuf (pos .. pos + 7)));
+            else
+              chunk := 0;
+              for i in reverse 0 .. 7 loop
+                chunk := Shift_Left (chunk, 8) or Unsigned_64 (UnZ_Glob.inbuf (pos + i));
+              end loop;
+            end if;
+            bits  := bits or Shift_Left (chunk, count);
+            pos   := pos + (63 - count) / 8;
+            count := count + ((63 - count) / 8) * 8;
+          end Refill;
+
+          function Peek (n : Natural) return Natural is
+            (Natural (bits and (Shift_Left (Unsigned_64 (1), n) - 1)))
+          with Inline;
+
+          procedure Skip (n : Natural) is
+            pragma Inline (Skip);
+          begin
+            bits  := Shift_Right (bits, n);
+            count := count - n;
+          end Skip;
+
+          function Take (n : Natural) return Natural is
+            pragma Inline (Take);
+            result : constant Natural := Peek (n);
+          begin
+            Skip (n);
+            return result;
+          end Take;
+
+          procedure Decode_Fast
+            (table : in Decoding_Table; root : in Natural; result : out Table_Entry)
+          is
+            pragma Inline (Decode_Fast);
+          begin
+            result := table (Peek (root));
+            if result.op >= sub_table then
+              Skip (root);
+              result := table (Natural (result.value) + Peek (Natural (result.op) - sub_table));
+            end if;
+            Skip (Natural (result.bits));
+          end Decode_Fast;
+
+          procedure Put_Literal is
+            pragma Inline (Put_Literal);
+          begin
+            UnZ_Glob.slide (idx) := Zip.Byte (e.value);
+            idx := idx + 1;
+          end Put_Literal;
+
+        begin
+          end_of_block_reached := False;
+          UnZ_IO.Bit_buffer.Get_State (bits, count);
+
+          while pos <= last_pos and then idx < wsize - (max_match + 2) loop
+            Refill;
+            Decode_Fast (Tl, Bl, e);
+            if e.op = literal_symbol then
+              Put_Literal;
+              Decode_Fast (Tl, Bl, e);  --  At least 41 bits are left
+              if e.op = literal_symbol then
+                Put_Literal;
+                goto Next_Symbol;
+              end if;
+              Refill;  --  A length and distance may need more bits than what is left.
+            end if;
+
+            if e.op <= max_extra_bits then
+              len := Natural (e.value) + Take (Natural (e.op));
+              Decode_Fast (Td, Bd, e);
+              if e.op > max_extra_bits then
+                raise Zip.Archive_Corrupted with "Invalid distance code";
+              end if;
+              dist := Natural (e.value) + Take (Natural (e.op));
+              if dist > idx then
+                UnZ_IO.Copy (dist, len, idx);  --  The source wraps around the slide
+              elsif dist >= len then
+                UnZ_Glob.slide (idx .. idx + len - 1) :=
+                  UnZ_Glob.slide (idx - dist .. idx - dist + len - 1);
+                idx := idx + len;
+              else
+                for i in idx .. idx + len - 1 loop
+                  UnZ_Glob.slide (i) := UnZ_Glob.slide (i - dist);
+                end loop;
+                idx := idx + len;
+              end if;
+            elsif e.op = end_of_block then
+              end_of_block_reached := True;
+              exit;
+            else
+              raise Zip.Archive_Corrupted with "Invalid literal/length code";
+            end if;
+            <<Next_Symbol>>
+          end loop;
+
+          --  Give the unused whole bytes back to the input buffer.
+          give_back := Natural'Min (count / 8, pos - start_pos);
+          UnZ_Glob.inpos := pos - give_back;
+          UnZ_IO.Bit_buffer.Set_State (bits, count - give_back * 8);
+          W := idx;
+        end Inflate_Codes_Fast;
+
+        use_fast_loop : constant Boolean :=
+          not (deflate_64_mode or some_trace or is_encrypted);
+        done : Boolean;
       begin
         if some_trace then
           lt_count_0 := lt_count;
@@ -1507,6 +1661,11 @@ package body UnZip.Decompress is
         --  inflate the coded data
         main_loop :
         while not Zip_EOF loop
+          if use_fast_loop then
+            Inflate_Codes_Fast (done);
+            exit main_loop when done;
+          end if;
+          --  Careful decoding of one symbol
           Decode_Symbol (Tl, Bl, t);
 
           case t.op is

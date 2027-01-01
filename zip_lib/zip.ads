@@ -393,8 +393,8 @@ package Zip is
   --  Information about this package - e.g., for an "about" box  --
   -----------------------------------------------------------------
 
-  version   : constant String := "64, preview 1";
-  reference : constant String := "31-Dec-2026";
+  version   : constant String := "64, preview 2";
+  reference : constant String := "01-Jan-2027";
   --  Hopefully the latest version can be acquired from one of those URLs:
   web       : constant String := "https://unzip-ada.sourceforge.io/";
   web2      : constant String := "https://sourceforge.net/projects/unzip-ada/";
