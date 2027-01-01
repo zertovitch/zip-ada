@@ -177,10 +177,12 @@ procedure Find_Zip is
   begin
     Zip.Load (z, n);
   exception
-    when Zip.Archive_open_error =>
-      Put ("Can't open archive [" & n & ']'); raise;
-    when UnZip.Wrong_password      =>
-      Put ("Archive has a password"); raise;
+    when Zip.Archive_Open_Error =>
+      Put ("Can't open archive [" & n & ']');
+      raise;
+    when UnZip.Wrong_Password      =>
+      Put ("Archive has a password");
+      raise;
   end Load_Archive_Catalogue;
 
   procedure Prepare_Search_String is

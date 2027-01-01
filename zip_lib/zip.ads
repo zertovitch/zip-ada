@@ -16,7 +16,7 @@
 
 --  Legal licensing note:
 
---  Copyright (c) 1999 .. 2026 Gautier de Montmollin
+--  Copyright (c) 1999 .. 2027 Gautier de Montmollin
 --  SWITZERLAND
 
 --  Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -82,13 +82,13 @@ package Zip is
      case_sensitive  : in     Boolean := False;
      duplicate_names : in     Duplicate_name_policy := error_on_duplicate);
 
-  Archive_corrupted,
-  Archive_open_error,
-  Duplicate_name,
+  Archive_Corrupted,
+  Archive_Open_Error,
+  Duplicate_Name,
   Zip_Slip_Attempt : exception;
 
-  Zip_file_open_error : exception renames Archive_open_error;  --  Archive is not always a file!
-  pragma Obsolescent (Zip_file_open_error, "Better use the name: Archive_open_error");
+  Zip_file_open_error : exception renames Archive_Open_Error;  --  Archive is not always a file!
+  pragma Obsolescent (Zip_file_open_error, "Better use the name: Archive_Open_Error");
 
   --  Zip_File_Error: exception renames Archive_corrupted;   --   Now really obsolete.
   --  pragma Obsolescent(Zip_File_Error);                    --   Now really obsolete.

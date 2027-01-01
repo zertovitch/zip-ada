@@ -71,10 +71,12 @@ begin
     begin
       Zip.Load (z (i), n);
     exception
-      when Zip.Archive_open_error =>
-        Put ("Can't open archive [" & n & ']'); raise;
-      when UnZip.Wrong_password      =>
-        Put ("Archive has a password"); raise;
+      when Zip.Archive_Open_Error =>
+        Put ("Can't open archive [" & n & ']');
+        raise;
+      when UnZip.Wrong_Password      =>
+        Put ("Archive has a password");
+        raise;
     end;
   end loop;
   for a in 3 .. Argument_Count loop

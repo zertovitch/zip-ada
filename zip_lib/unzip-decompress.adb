@@ -4,7 +4,7 @@
 
 --  Legal licensing note:
 
---  Copyright (c) 2007 .. 2026 Gautier de Montmollin
+--  Copyright (c) 2007 .. 2027 Gautier de Montmollin
 --  SWITZERLAND
 
 --  Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -154,7 +154,7 @@ package body UnZip.Decompress is
       procedure Explode (literal_tree, slide_8_KB : Boolean);
       deflate_64_mode : Boolean := False;
       procedure Inflate;
-      procedure Bunzip2;           --  Nov-2009
+      procedure BZip2_Decode;      --  Nov-2009
       procedure LZMA_Decode;       --  Jun-2014
       procedure PPMd_Decode;       --  Dec-2026
       procedure Zstandard_Decode;  --  Dec-2026
@@ -181,7 +181,7 @@ package body UnZip.Decompress is
            user_abort    => user_aborting);
 
         if user_aborting then
-          raise User_abort;
+          raise User_Abort;
         end if;
 
         UnZ_Glob.percents_done := new_percents_done;
@@ -212,7 +212,7 @@ package body UnZip.Decompress is
       procedure Process_compressed_end_reached is
       begin
         if Zip_EOF then  --  We came already here once
-          raise Zip.Archive_corrupted with
+          raise Zip.Archive_Corrupted with
             "Decoding went past compressed data size plus one buffer length";
           --  Avoid infinite loop on data with exactly buffer's length and no end marker
         else
@@ -535,7 +535,7 @@ package body UnZip.Decompress is
         --  the time stamp instead. This is NOT documented in PKWARE's appnote.txt v.6.3.3.
         (data_descriptor_after_data and c = Zip.Byte (Shift_Right (t, 8) and 16#FF#))
       then
-        raise UnZip.Wrong_password;
+        raise UnZip.Wrong_Password;
       end if;
     end Init_Decryption;
 
@@ -673,7 +673,7 @@ package body UnZip.Decompress is
           else
 
             if Candidate not in Previous_Code'Range then
-              raise Zip.Archive_corrupted with "Wrong LZW (Shrink) index";
+              raise Zip.Archive_Corrupted with "Wrong LZW (Shrink) index";
             end if;
             Next_Free := -Previous_Code (Candidate);
             Actual_Max_Code := Integer'Max (Actual_Max_Code, Next_Free - 1);
@@ -708,7 +708,7 @@ package body UnZip.Decompress is
 
         if UnZ_Glob.compsize = Zip.Zip_64_Data_Size_Type'Last then
           --  Compressed Size was not in header!
-          raise UnZip.Not_supported;
+          raise UnZip.Not_Supported;
         elsif UnZ_Glob.uncompsize = 0 then
           return;  --  compression of a 0-file with Shrink.pas
         end if;
@@ -720,7 +720,7 @@ package body UnZip.Decompress is
         Read_Code;
         Last_Incode := Incode;
         if Incode not in 0 .. 255 then
-          raise Zip.Archive_corrupted with "Wrong LZW (Shrink) 1st byte; must be a literal";
+          raise Zip.Archive_Corrupted with "Wrong LZW (Shrink) 1st byte; must be a literal";
         end if;
         Last_Outcode := Zip.Byte (Incode);
         UD_Write_Byte (Last_Outcode);
@@ -744,14 +744,14 @@ package body UnZip.Decompress is
                   );
                 end if;
                 if Code_Size > Shrink.maximum_code_bit_size then
-                  raise Zip.Archive_corrupted with "Wrong LZW (Shrink) code size";
+                  raise Zip.Archive_Corrupted with "Wrong LZW (Shrink) code size";
                 end if;
 
               when Shrink.code_for_clearing_table =>
                 Clear_Leaf_Nodes;
 
               when others =>
-                raise Zip.Archive_corrupted with
+                raise Zip.Archive_Corrupted with
                   "Wrong LZW (Shrink) special code" & Integer'Image (Incode);
 
             end case;
@@ -782,10 +782,10 @@ package body UnZip.Decompress is
               end if;
               while Incode > 256 loop
                 if Stack_Ptr < Stack'First then
-                  raise Zip.Archive_corrupted with "LZW (Shrink): String stack exhausted";
+                  raise Zip.Archive_Corrupted with "LZW (Shrink): String stack exhausted";
                 end if;
                 if Incode > Max_Code then
-                  raise Zip.Archive_corrupted with "LZW (Shrink): Incode out of range";
+                  raise Zip.Archive_Corrupted with "LZW (Shrink): Incode out of range";
                 end if;
                 if Previous_Code (Incode) < 0 then
                   --  Linked node is orphan (parent is a free node).
@@ -998,7 +998,7 @@ package body UnZip.Decompress is
           B := (J  and  16#0F#) + 1;
           J := (J  and  16#F0#) / 16 + 1;
           if  K + J > N then
-            raise Zip.Archive_corrupted;
+            raise Zip.Archive_Corrupted;
           end if;
 
           loop
@@ -1014,7 +1014,7 @@ package body UnZip.Decompress is
         end loop;
 
         if  K /= N then
-          raise Zip.Archive_corrupted;
+          raise Zip.Archive_Corrupted;
         end if;
 
         if full_trace then
@@ -1055,7 +1055,7 @@ package body UnZip.Decompress is
               exit when E <= 16;
 
               if E = invalid then
-                raise Zip.Archive_corrupted;
+                raise Zip.Archive_Corrupted;
               end if;
 
               UnZ_IO.Bit_buffer.Dump (Ct (Ci).bits);
@@ -1079,7 +1079,7 @@ package body UnZip.Decompress is
               exit when  E <= 16;
 
               if E = invalid then
-                raise Zip.Archive_corrupted;
+                raise Zip.Archive_Corrupted;
               end if;
 
               UnZ_IO.Bit_buffer.Dump (Ct (Ci).bits);
@@ -1099,7 +1099,7 @@ package body UnZip.Decompress is
               exit when  E <= 16;
 
               if E = invalid then
-                raise Zip.Archive_corrupted;
+                raise Zip.Archive_Corrupted;
               end if;
 
               UnZ_IO.Bit_buffer.Dump (Ct (Ci).bits);
@@ -1128,7 +1128,7 @@ package body UnZip.Decompress is
 
         UnZ_IO.Flush (W);
         if Zip_EOF then
-          raise Zip.Archive_corrupted with "End of stream reached";
+          raise Zip.Archive_Corrupted with "End of stream reached";
         end if;
 
         if full_trace then
@@ -1173,7 +1173,7 @@ package body UnZip.Decompress is
               exit when  E <= 16;
 
               if E = invalid then
-                raise Zip.Archive_corrupted;
+                raise Zip.Archive_Corrupted;
               end if;
 
               UnZ_IO.Bit_buffer.Dump (Ct (Ci).bits);
@@ -1193,7 +1193,7 @@ package body UnZip.Decompress is
               exit when E <= 16;
 
               if E = invalid then
-                raise Zip.Archive_corrupted;
+                raise Zip.Archive_Corrupted;
               end if;
 
               UnZ_IO.Bit_buffer.Dump (Ct (Ci).bits);
@@ -1222,7 +1222,7 @@ package body UnZip.Decompress is
 
         UnZ_IO.Flush (W);
         if Zip_EOF then
-          raise Zip.Archive_corrupted with "End of stream reached";
+          raise Zip.Archive_Corrupted with "End of stream reached";
         end if;
 
         if full_trace then
@@ -1288,11 +1288,11 @@ package body UnZip.Decompress is
             HufT_build (L, 256, empty, empty, Tb, Bb, huft_incomplete);
             if huft_incomplete then
               HufT_free (Tb);
-              raise Zip.Archive_corrupted;
+              raise Zip.Archive_Corrupted;
             end if;
           exception
             when others =>
-              raise Zip.Archive_corrupted;
+              raise Zip.Archive_Corrupted;
           end;
 
           begin
@@ -1300,7 +1300,7 @@ package body UnZip.Decompress is
           exception
             when others =>
               HufT_free (Tb);
-              raise Zip.Archive_corrupted;
+              raise Zip.Archive_Corrupted;
           end;
 
           begin
@@ -1310,12 +1310,12 @@ package body UnZip.Decompress is
             if huft_incomplete then
               HufT_free (Tl);
               HufT_free (Tb);
-              raise Zip.Archive_corrupted;
+              raise Zip.Archive_Corrupted;
             end if;
           exception
             when others =>
               HufT_free (Tb);
-              raise Zip.Archive_corrupted;
+              raise Zip.Archive_Corrupted;
           end;
 
           begin
@@ -1324,7 +1324,7 @@ package body UnZip.Decompress is
             when others =>
               HufT_free (Tb);
               HufT_free (Tl);
-              raise Zip.Archive_corrupted;
+              raise Zip.Archive_Corrupted;
           end;
 
           begin
@@ -1336,7 +1336,7 @@ package body UnZip.Decompress is
                 HufT_free (Td);
                 HufT_free (Tl);
                 HufT_free (Tb);
-                raise Zip.Archive_corrupted;
+                raise Zip.Archive_Corrupted;
               end if;
               --  Exploding, method: 8k slide, 3 trees
               Explode_Lit (7, Tb, Tl, Td, Bb, Bl, Bd);
@@ -1348,7 +1348,7 @@ package body UnZip.Decompress is
                 HufT_free (Td);
                 HufT_free (Tl);
                 HufT_free (Tb);
-                raise Zip.Archive_corrupted;
+                raise Zip.Archive_Corrupted;
               end if;
               --  Exploding, method: 4k slide, 3 trees
               Explode_Lit (6, Tb, Tl, Td, Bb, Bl, Bd);
@@ -1357,7 +1357,7 @@ package body UnZip.Decompress is
             when  others =>
               HufT_free (Tl);
               HufT_free (Tb);
-              raise Zip.Archive_corrupted;
+              raise Zip.Archive_Corrupted;
           end;
           HufT_free (Td);
           HufT_free (Tl);
@@ -1369,7 +1369,7 @@ package body UnZip.Decompress is
             Get_Tree (L (0 .. 63));
           exception
             when others =>
-              raise Zip.Archive_corrupted;
+              raise Zip.Archive_Corrupted;
           end;
 
           begin
@@ -1378,11 +1378,11 @@ package body UnZip.Decompress is
             );
             if huft_incomplete then
               HufT_free (Tl);
-              raise Zip.Archive_corrupted;
+              raise Zip.Archive_Corrupted;
             end if;
           exception
             when others =>
-              raise Zip.Archive_corrupted;
+              raise Zip.Archive_Corrupted;
           end;
 
           begin
@@ -1390,7 +1390,7 @@ package body UnZip.Decompress is
           exception
             when others =>
               HufT_free (Tl);
-              raise Zip.Archive_corrupted;
+              raise Zip.Archive_Corrupted;
           end;
 
           begin
@@ -1401,7 +1401,7 @@ package body UnZip.Decompress is
               if huft_incomplete then
                 HufT_free (Td);
                 HufT_free (Tl);
-                raise Zip.Archive_corrupted;
+                raise Zip.Archive_Corrupted;
               end if;
               --  Exploding, method: 8k slide, 2 trees
               Explode_Nolit (7, Tl, Td, Bl, Bd);
@@ -1412,7 +1412,7 @@ package body UnZip.Decompress is
               if huft_incomplete then
                 HufT_free (Td);
                 HufT_free (Tl);
-                raise Zip.Archive_corrupted;
+                raise Zip.Archive_Corrupted;
               end if;
               --  Exploding, method: 4k slide, 2 trees
               Explode_Nolit (6, Tl, Td, Bl, Bd);
@@ -1420,7 +1420,7 @@ package body UnZip.Decompress is
           exception
             when others =>
               HufT_free (Tl);
-              raise Zip.Archive_corrupted;
+              raise Zip.Archive_Corrupted;
           end;
           HufT_free (Td);
           HufT_free (Tl);
@@ -1449,13 +1449,13 @@ package body UnZip.Decompress is
             end loop;
           exception
             when others =>
-              raise Zip.Archive_corrupted with
+              raise Zip.Archive_Corrupted with
                 "End of stream reached (format: Store)";
           end;
           begin
             UnZ_IO.Flush (Natural (read_in));  --  Takes care of CRC too
           exception
-            when User_abort =>
+            when User_Abort =>
               raise;
             when others =>
               raise UnZip.Write_Error;
@@ -1489,7 +1489,7 @@ package body UnZip.Decompress is
         main_loop :
         while not Zip_EOF loop
           if Tl = null then
-            raise Zip.Archive_corrupted with
+            raise Zip.Archive_Corrupted with
               "Null table list (on data decoding, Huffman tree for literals or LZ lengths)";
           end if;
           CT := Tl.table;
@@ -1498,7 +1498,7 @@ package body UnZip.Decompress is
             E := CT (CT_idx).extra_bits;
             exit when E <= 16;
             if E = invalid then
-              raise Zip.Archive_corrupted;
+              raise Zip.Archive_Corrupted;
             end if;
 
             --  then it's a literal
@@ -1540,7 +1540,7 @@ package body UnZip.Decompress is
 
               --  Decode distance of block to copy:
               if Td = null then
-                raise Zip.Archive_corrupted with
+                raise Zip.Archive_Corrupted with
                   "Null table list (on data decoding, Huffman tree for LZ distances)";
               end if;
               CT := Td.table;
@@ -1549,7 +1549,7 @@ package body UnZip.Decompress is
                 E := CT (CT_idx).extra_bits;
                 exit when E <= 16;
                 if E = invalid then
-                  raise Zip.Archive_corrupted;
+                  raise Zip.Archive_Corrupted;
                 end if;
                 UnZ_IO.Bit_buffer.Dump (CT (CT_idx).bits);
                 E := E - 16;
@@ -1588,7 +1588,7 @@ package body UnZip.Decompress is
          (not UnZ_IO.Bit_buffer.Read_and_dump_U32 (16))
          and 16#ffff#)
         then
-          raise Zip.Archive_corrupted;
+          raise Zip.Archive_Corrupted;
         end if;
         while N > 0 and then not Zip_EOF loop
           --  Read and output the non-compressed data
@@ -1667,7 +1667,7 @@ package body UnZip.Decompress is
         exception
           when huft_out_of_memory | huft_error =>
             HufT_free (Tl);
-            raise Zip.Archive_corrupted;
+            raise Zip.Archive_Corrupted;
         end;
         --  Decompress the block's data, until an end-of-block code.
         Inflate_Codes (Tl, Td, Bl, Bd);
@@ -1711,7 +1711,7 @@ package body UnZip.Decompress is
         procedure Repeat_length_code (amount : Natural) is
         begin
           if defined + amount > number_of_lengths then
-            raise Zip.Archive_corrupted;
+            raise Zip.Archive_Corrupted;
           end if;
           for c in reverse 1 .. amount loop
             Ll (defined) := current_length;
@@ -1730,7 +1730,7 @@ package body UnZip.Decompress is
         Nb :=   4 + UnZ_IO.Bit_buffer.Read_and_dump (4);
 
         if Nl > 288 or else Nd > 32 then
-          raise Zip.Archive_corrupted;
+          raise Zip.Archive_Corrupted;
         end if;
 
         --  Read in bit-length-code lengths for decoding the compression structure.
@@ -1747,11 +1747,11 @@ package body UnZip.Decompress is
           );
           if huft_incomplete then
             HufT_free (Tl);
-            raise Zip.Archive_corrupted with "Incomplete code set for compression structure";
+            raise Zip.Archive_Corrupted with "Incomplete code set for compression structure";
           end if;
         exception
           when others =>
-            raise Zip.Archive_corrupted with "Error when building tables for compression structure";
+            raise Zip.Archive_Corrupted with "Error when building tables for compression structure";
         end;
 
         --  Read in the compression structure: literal and distance code lengths
@@ -1761,7 +1761,7 @@ package body UnZip.Decompress is
 
         while  defined < number_of_lengths  loop
           if Tl = null then
-            raise Zip.Archive_corrupted with
+            raise Zip.Archive_Corrupted with
             "Null table list (on compression structure)";
           end if;
           CT := Tl.table;
@@ -1778,7 +1778,7 @@ package body UnZip.Decompress is
                 --  Nothing in the Ll array has been defined so far. Then, current_length is
                 --  (theoretically) undefined and cannot be repeated.
                 --  This unspecified case is treated as an error by zlib's inflate.c.
-                raise Zip.Archive_corrupted with
+                raise Zip.Archive_Corrupted with
                   "Illegal data for compression structure (repeat an undefined code length)";
               end if;
               Repeat_length_code (3 + UnZ_IO.Bit_buffer.Read_and_dump (2));
@@ -1789,7 +1789,7 @@ package body UnZip.Decompress is
               current_length := 0;
               Repeat_length_code (11 + UnZ_IO.Bit_buffer.Read_and_dump (7));
             when others =>      --  Shouldn't occur if this tree is correct
-              raise Zip.Archive_corrupted with
+              raise Zip.Archive_Corrupted with
                 "Illegal data for compression structure (values should be in the range 0 .. 18): "
                 & Integer'Image (CT (CT_idx).n);
           end case;
@@ -1800,7 +1800,7 @@ package body UnZip.Decompress is
         if Ll (256) = 0 then
           --  No code length for the End-Of-Block symbol, implies infinite stream!
           --  This case is unspecified but obviously we must stop here.
-          raise Zip.Archive_corrupted with "No code length for End-Of-Block symbol #256";
+          raise Zip.Archive_Corrupted with "No code length for End-Of-Block symbol #256";
         end if;
         --  Build the decoding tables for literal/length codes
         Bl := Lbits;
@@ -1812,11 +1812,11 @@ package body UnZip.Decompress is
           );
           if huft_incomplete then
             HufT_free (Tl);
-            raise Zip.Archive_corrupted with "Incomplete code set for literals/lengths";
+            raise Zip.Archive_Corrupted with "Incomplete code set for literals/lengths";
           end if;
         exception
           when others =>
-            raise Zip.Archive_corrupted with "Error when building tables for literals/lengths";
+            raise Zip.Archive_Corrupted with "Error when building tables for literals/lengths";
         end;
         --  Build the decoding tables for distance codes
         Bd := Dbits;
@@ -1828,7 +1828,7 @@ package body UnZip.Decompress is
           );
           if huft_incomplete then
             if deflate_strict then
-              raise Zip.Archive_corrupted with "Incomplete code set for distances";
+              raise Zip.Archive_Corrupted with "Incomplete code set for distances";
             elsif some_trace then  --  not deflate_strict => don't stop
               Ada.Text_IO.Put_Line ("Huffman tree incomplete - PKZIP 1.93a bug workaround");
             end if;
@@ -1836,7 +1836,7 @@ package body UnZip.Decompress is
         exception
           when huft_out_of_memory | huft_error =>
             HufT_free (Tl);
-            raise Zip.Archive_corrupted with "Error when building tables for distances";
+            raise Zip.Archive_Corrupted with "Error when building tables for distances";
         end;
         --  Decompress the block's data, until an end-of-block code.
         Inflate_Codes (Tl, Td, Bl, Bd);
@@ -1859,7 +1859,7 @@ package body UnZip.Decompress is
                          fix := fix + 1;
           when 2 =>      Inflate_dynamic_block;
                          dyn := dyn + 1;
-          when others => raise Zip.Archive_corrupted with "Inflate: Bad block type (3)";
+          when others => raise Zip.Archive_Corrupted with "Inflate: Bad block type (3)";
         end case;
       end Inflate_Block;
 
@@ -1908,7 +1908,7 @@ package body UnZip.Decompress is
 
       --------[ Method: BZip2 ]--------
 
-      procedure Bunzip2 is
+      procedure BZip2_Decode is
         package My_BZip2 is new BZip2.Decoding
           (Read_Byte  => UnZ_IO.Read_Byte_Decrypted,
            Write_Byte => Write_Single_Byte,
@@ -1918,12 +1918,12 @@ package body UnZip.Decompress is
         UnZ_IO.Flush (UnZ_Glob.slide_index);
       exception
         when E : My_BZip2.bad_header_magic | My_BZip2.bad_block_magic | My_BZip2.data_error =>
-          raise Zip.Archive_corrupted with
+          raise Zip.Archive_Corrupted with
             "BZip2 error: " & Exception_Name (E) & " - " & Exception_Message (E);
         when E : My_BZip2.randomized_not_yet_implemented =>
-          raise UnZip.Unsupported_method with
+          raise UnZip.Unsupported_Method with
             "BZip2: " & Exception_Name (E) & " - " & Exception_Message (E);
-      end Bunzip2;
+      end BZip2_Decode;
 
       --------[ Method: LZMA ]--------
 
@@ -1936,7 +1936,7 @@ package body UnZip.Decompress is
         b3 := UnZ_IO.Read_Byte_Decrypted;  --  LZMA properties size low byte
         b4 := UnZ_IO.Read_Byte_Decrypted;  --  LZMA properties size high byte
         if Natural (b3) + 256 * Natural (b4) /= 5 then
-          raise Zip.Archive_corrupted with "Unexpected LZMA properties block size";
+          raise Zip.Archive_Corrupted with "Unexpected LZMA properties block size";
         end if;
         My_LZMA_Decoding.Decompress
           ((has_size               => False,  --  Data size is not part of the LZMA header.
@@ -1946,7 +1946,7 @@ package body UnZip.Decompress is
         UnZ_IO.Flush (UnZ_Glob.slide_index);
       exception
         when E : My_LZMA_Decoding.LZMA_Error =>
-          raise Zip.Archive_corrupted with
+          raise Zip.Archive_Corrupted with
             "LZMA error: " & Exception_Name (E) & " - " & Exception_Message (E);
       end LZMA_Decode;
 
@@ -1964,7 +1964,7 @@ package body UnZip.Decompress is
         memory      := (header / 16) mod 256 + 1;
         restoration := header / 4096;
         if order < 2 or else restoration > 1 then
-          raise UnZip.Unsupported_method with "PPMd: unsupported parameters";
+          raise UnZip.Unsupported_Method with "PPMd: unsupported parameters";
         end if;
         PPMd8.Create (model, order, memory, PPMd8.Restoration_Method'Val (restoration));
         Decode_Stream (model);
@@ -1973,7 +1973,7 @@ package body UnZip.Decompress is
       exception
         when E : PPMd8.PPMd_Error =>
           PPMd8.Destroy (model);
-          raise Zip.Archive_corrupted with "PPMd error: " & Exception_Message (E);
+          raise Zip.Archive_Corrupted with "PPMd error: " & Exception_Message (E);
         when others =>
           PPMd8.Destroy (model);
           raise;
@@ -2013,9 +2013,9 @@ package body UnZip.Decompress is
         UnZ_IO.Flush (UnZ_Glob.slide_index);
       exception
         when E : Zstandard.Zstandard_Error =>
-          raise Zip.Archive_corrupted with "Zstandard error: " & Exception_Message (E);
+          raise Zip.Archive_Corrupted with "Zstandard error: " & Exception_Message (E);
         when E : Zstandard.Zstandard_Not_Supported =>
-          raise UnZip.Unsupported_method with "Zstandard: " & Exception_Message (E);
+          raise UnZip.Unsupported_Method with "Zstandard: " & Exception_Message (E);
       end Zstandard_Decode;
 
     end UnZ_Meth;
@@ -2042,7 +2042,7 @@ package body UnZip.Decompress is
       Zip.Headers.Copy_and_Check (dd_buffer, dd);
     exception
       when Zip.Headers.bad_data_descriptor =>
-        raise Zip.Archive_corrupted;
+        raise Zip.Archive_Corrupted;
     end Process_descriptor;
 
     work_index : Zip_Streams.ZS_Index_Type;
@@ -2082,7 +2082,7 @@ package body UnZip.Decompress is
           Init_Decryption (To_String (password), hint.dd.crc_32);
           exit password_passes; -- the current password fits, then go on!
         exception
-          when Wrong_password =>
+          when Wrong_Password =>
             if pass = tolerance_wrong_password then
               raise;
             elsif get_new_password /= null then
@@ -2108,17 +2108,17 @@ package body UnZip.Decompress is
         when store          => Copy_stored;
         when shrink_fmt     => Unshrink;
         when Reduce_Format  => Unreduce (1 + Reduce_Format'Pos (format) - Reduce_Format'Pos (reduce_1));
-        when implode        =>
+        when Zip.bzip2_fmt  => UnZ_Meth.BZip2_Decode;
+        when Zip.lzma_fmt   => UnZ_Meth.LZMA_Decode;
+        when Zip.ppmd       => UnZ_Meth.PPMd_Decode;
+        when Zip.zstandard  => UnZ_Meth.Zstandard_Decode;
+        when implode =>
           UnZ_Meth.Explode (explode_literal_tree, explode_slide_8KB_LZMA_EOS);
         when deflate | deflate_64 =>
           UnZ_Meth.deflate_64_mode := format = deflate_64;
           UnZ_Meth.Inflate;
-        when Zip.bzip2_fmt  => UnZ_Meth.Bunzip2;
-        when Zip.lzma_fmt  => UnZ_Meth.LZMA_Decode;
-        when Zip.ppmd      => UnZ_Meth.PPMd_Decode;
-        when Zip.zstandard => UnZ_Meth.Zstandard_Decode;
         when others =>
-          raise Unsupported_method with
+          raise Unsupported_Method with
             "Format/method " & Image (format) &
             " not supported for decompression";
       end case;

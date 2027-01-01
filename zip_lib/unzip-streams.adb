@@ -1,6 +1,6 @@
 --  Legal licensing note:
 
---  Copyright (c) 1999 .. 2026 Gautier de Montmollin
+--  Copyright (c) 1999 .. 2027 Gautier de Montmollin
 --  SWITZERLAND
 
 --  Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -75,14 +75,14 @@ package body UnZip.Streams is
       Zip.Headers.Read_and_Check (zip_stream, local_header);
     exception
       when Zip.Headers.bad_local_header =>
-        raise Zip.Archive_corrupted with "Bad local header";
+        raise Zip.Archive_Corrupted with "Bad local header";
       when others =>
-        raise Zip.Archive_corrupted;
+        raise Zip.Archive_Corrupted;
     end;
 
     method := Zip.Format_from_Code (local_header.zip_type);
     if method = Zip.unknown then
-      raise Unsupported_method;
+      raise Unsupported_Method;
     end if;
 
     --  Calculate offset of data
@@ -137,7 +137,7 @@ package body UnZip.Streams is
       Zip_Streams.Set_Index (zip_stream, work_index);  --  possibly skips the file name
     exception
       when others =>
-        raise Zip.Archive_corrupted with
+        raise Zip.Archive_Corrupted with
           "End of stream reached (location: between local header and archived data)";
     end;
 

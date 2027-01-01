@@ -1,6 +1,6 @@
 --  Legal licensing note:
 
---  Copyright (c) 2008 .. 2026 Gautier de Montmollin (maintenance and further development)
+--  Copyright (c) 2008 .. 2027 Gautier de Montmollin (maintenance and further development)
 --  SWITZERLAND
 
 --  Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -139,7 +139,7 @@ package body Zip.Create is
    begin
      m.Insert (Ada.Strings.Unbounded.To_Unbounded_String (file_name), cm, OK);
      if not OK then  --  Name already registered
-       raise Duplicate_name with "Entry name = " & file_name;
+       raise Duplicate_Name with "Entry name = " & file_name;
      end if;
    end Insert_to_name_dictionary;
 

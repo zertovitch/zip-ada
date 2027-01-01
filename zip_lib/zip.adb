@@ -1,6 +1,6 @@
 --  Legal licensing note:
 
---  Copyright (c) 1999 .. 2026 Gautier de Montmollin
+--  Copyright (c) 1999 .. 2027 Gautier de Montmollin
 --  SWITZERLAND
 
 --  Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -223,7 +223,7 @@ package body Zip is
           --  Here we have a case where the entry name already exists in the dictionary.
           case duplicate_names is
             when error_on_duplicate =>
-              raise Duplicate_name with
+              raise Duplicate_Name with
                  "Same full entry name (in dictionary: " & dico_name &
                  ") appears twice in archive directory; " &
                  "procedure Load was called with strict name policy.";
@@ -233,7 +233,7 @@ package body Zip is
               elsif file_index < node.file_index then
                 Insert_into_tree (node.left);
               else
-                raise Duplicate_name with
+                raise Duplicate_Name with
                    "Archive directory corrupt: same full entry name (in dictionary: " &
                    dico_name & "), with same data position, appear twice.";
               end if;
@@ -330,10 +330,10 @@ package body Zip is
     info.zip_archive_format := Zip_32;
   exception
     when E : Zip.Headers.bad_end =>
-      raise Zip.Archive_corrupted
+      raise Zip.Archive_Corrupted
         with "Bad (or no) end-of-central-directory " & Ada.Exceptions.Exception_Message (E);
     when Zip.Headers.bad_central_header =>
-      raise Zip.Archive_corrupted with "Bad central directory entry header";
+      raise Zip.Archive_Corrupted with "Bad central directory entry header";
   end Load;
 
   -----------------------------------------------------------
@@ -353,7 +353,7 @@ package body Zip is
       my_stream.Open (Zip_Streams.In_File);
     exception
       when others =>
-        raise Archive_open_error with "Archive: [" & from & ']';
+        raise Archive_Open_Error with "Archive: [" & from & ']';
     end;
     --  Call the stream version of Load(...)
     Load
@@ -596,13 +596,13 @@ package body Zip is
 
   exception
     when E : Zip.Headers.bad_end =>
-      raise Zip.Archive_corrupted
+      raise Zip.Archive_Corrupted
         with "Bad (or no) end-of-central-directory " & Ada.Exceptions.Exception_Message (E);
     when Ada.IO_Exceptions.End_Error =>
-      raise Zip.Archive_corrupted
+      raise Zip.Archive_Corrupted
         with "Bad (or no) end-of-central-directory (end of stream reached)";
     when Zip.Headers.bad_central_header =>
-      raise Zip.Archive_corrupted with "Bad central directory entry header";
+      raise Zip.Archive_Corrupted with "Bad central directory entry header";
   end Find_first_Offset;
 
   --  Internal: find offset of a zipped file by reading sequentially the
@@ -661,9 +661,9 @@ package body Zip is
     raise Entry_name_not_found with "Entry: [" & name & ']';
   exception
     when Zip.Headers.bad_end =>
-      raise Zip.Archive_corrupted with "Bad (or no) end-of-central-directory";
+      raise Zip.Archive_Corrupted with "Bad (or no) end-of-central-directory";
     when Zip.Headers.bad_central_header =>
-      raise Zip.Archive_corrupted with "Bad central directory entry header";
+      raise Zip.Archive_Corrupted with "Bad central directory entry header";
   end Find_Offset;
 
   --  Internal: find offset of a zipped file using the zip_info tree 8-)
@@ -1021,8 +1021,8 @@ package body Zip is
         --  !! do something if user_abort = True !!
       end if;
       Zip.Block_Read (from, buf (1 .. Integer'Min (remains, buf'Last)), actually_read);
-      if actually_read = 0 then -- premature end, unexpected
-        raise Zip.Archive_corrupted;
+      if actually_read = 0 then  --  premature end, unexpected
+        raise Zip.Archive_Corrupted;
       end if;
       remains := remains - actually_read;
       Zip.Block_Write (into, buf (1 .. actually_read));

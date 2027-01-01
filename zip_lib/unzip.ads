@@ -24,7 +24,7 @@
 
 --  Legal licensing note:
 
---  Copyright (c) 1999 .. 2025 Gautier de Montmollin
+--  Copyright (c) 1999 .. 2027 Gautier de Montmollin
 --  SWITZERLAND
 
 --  Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -277,10 +277,10 @@ package UnZip is
   Uncompressed_Size_Error,
   Write_Error,
   Read_Error,
-  Wrong_password,
-  User_abort,
-  Not_supported,
-  Unsupported_method : exception;
+  Wrong_Password,
+  User_Abort,
+  Not_Supported,
+  Unsupported_Method : exception;
 
   tolerance_wrong_password : constant := 4;
   --  If password is wrong at the Nth attempt, Wrong_password is raised

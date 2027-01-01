@@ -1,6 +1,6 @@
 --  Legal licensing note:
 
---  Copyright (c) 1999 .. 2019 Gautier de Montmollin
+--  Copyright (c) 1999 .. 2027 Gautier de Montmollin
 --  SWITZERLAND
 
 --  Permission is hereby granted, free of charge, to any person obtaining a copy
@@ -26,60 +26,62 @@
 
 package body Zip.CRC_Crypto is
 
-  CRC32_Table : array (Unsigned_32'(0) .. 255) of Unsigned_32;
+  CRC32_table : array (Unsigned_32 range 0 .. 255) of Unsigned_32;
 
   --  "Slicing-by-8": process 8 bytes per step, using 8 tables.
-  Slice_table : array (1 .. 7, Unsigned_32 range 0 .. 255) of Unsigned_32;
+  slice_table : array (1 .. 7, Unsigned_32 range 0 .. 255) of Unsigned_32;
 
-  procedure Prepare_table is
+  procedure Prepare_Table is
     --  CRC-32 algorithm, ISO-3309
-    Seed : constant := 16#EDB88320#;
+    seed : constant := 16#EDB88320#;
     l : Unsigned_32;
   begin
-    for i in CRC32_Table'Range loop
+
+    for i in CRC32_table'Range loop
       l := i;
       for bit in 0 .. 7 loop
         if (l and 1) = 0 then
           l := Shift_Right (l, 1);
         else
-          l := Shift_Right (l, 1) xor Seed;
+          l := Shift_Right (l, 1) xor seed;
         end if;
       end loop;
-      CRC32_Table (i) := l;
+      CRC32_table (i) := l;
     end loop;
-    for i in CRC32_Table'Range loop
-      l := CRC32_Table (i);
-      for k in Slice_table'Range (1) loop
-        l := Shift_Right (l, 8) xor CRC32_Table (l and 16#FF#);
-        Slice_table (k, i) := l;
+
+    for i in CRC32_table'Range loop
+      l := CRC32_table (i);
+      for k in slice_table'Range (1) loop
+        l := Shift_Right (l, 8) xor CRC32_table (l and 16#FF#);
+        slice_table (k, i) := l;
       end loop;
     end loop;
-  end Prepare_table;
+
+  end Prepare_Table;
 
   procedure Update (CRC : in out Unsigned_32; InBuf : Zip.Byte_Buffer) is
     local_CRC : Unsigned_32 := CRC;
     i : Integer := InBuf'First;
 
-    function B (k : Integer) return Unsigned_32 is (Unsigned_32 (InBuf (i + k)));
-    pragma Inline (B);
+    function B (k : Integer) return Unsigned_32 is (Unsigned_32 (InBuf (i + k))) with Inline;
   begin
     while i <= InBuf'Last - 7 loop
       local_CRC := local_CRC xor
         (B (0) or Shift_Left (B (1), 8) or Shift_Left (B (2), 16) or Shift_Left (B (3), 24));
       local_CRC :=
-        Slice_table (7, local_CRC and 16#FF#) xor
-        Slice_table (6, Shift_Right (local_CRC, 8) and 16#FF#) xor
-        Slice_table (5, Shift_Right (local_CRC, 16) and 16#FF#) xor
-        Slice_table (4, Shift_Right (local_CRC, 24)) xor
-        Slice_table (3, B (4)) xor
-        Slice_table (2, B (5)) xor
-        Slice_table (1, B (6)) xor
-        CRC32_Table (B (7));
+        slice_table (7, local_CRC and 16#FF#) xor
+        slice_table (6, Shift_Right (local_CRC, 8) and 16#FF#) xor
+        slice_table (5, Shift_Right (local_CRC, 16) and 16#FF#) xor
+        slice_table (4, Shift_Right (local_CRC, 24)) xor
+        slice_table (3, B (4)) xor
+        slice_table (2, B (5)) xor
+        slice_table (1, B (6)) xor
+        CRC32_table (B (7));
       i := i + 8;
     end loop;
     while i <= InBuf'Last loop
       local_CRC :=
-        CRC32_Table (16#FF# and (local_CRC xor B (0)))
+        CRC32_table (16#FF# and (local_CRC xor B (0)))
         xor
         Shift_Right (local_CRC, 8);
       i := i + 1;
@@ -92,7 +94,7 @@ package body Zip.CRC_Crypto is
   procedure Init (CRC : out Unsigned_32) is
   begin
     if table_empty then
-      Prepare_table;
+      Prepare_Table;
       table_empty := False;
     end if;
     CRC := 16#FFFF_FFFF#;
@@ -115,7 +117,7 @@ package body Zip.CRC_Crypto is
     return obj.current_mode;
   end Get_Mode;
 
-  procedure Update_keys (obj : in out Crypto_Pack; by : Zip.Byte) is
+  procedure Update_Keys (obj : in out Crypto_Pack; by : Zip.Byte) is
   begin
     Update (obj.keys (0), (0 => by));
     obj.keys (1) := obj.keys (1) + (obj.keys (0) and 16#000000ff#);
@@ -123,22 +125,21 @@ package body Zip.CRC_Crypto is
     Update
       (obj.keys (2),
        (0 => Zip.Byte (Shift_Right (obj.keys (1), 24))));
-  end Update_keys;
+  end Update_Keys;
 
-  --  Crypto_code: Pseudo-random byte to be XOR'ed with.
-  function Crypto_code (obj : Crypto_Pack) return Zip.Byte is
-  pragma Inline (Crypto_code);
+  --  Pseudo-random byte to be XOR'ed with.
+  function Crypto_Code (obj : Crypto_Pack) return Zip.Byte with Inline is
     temp : Unsigned_16;
   begin
     temp := Unsigned_16 (obj.keys (2) and 16#ffff#) or 2;
     return Zip.Byte (Shift_Right (temp * (temp xor 1), 8));
-  end Crypto_code;
+  end Crypto_Code;
 
   procedure Init_Keys (obj : in out Crypto_Pack; password : String) is
   begin
     obj.keys := (16#12345678#, 16#23456789#, 16#34567890#);
     for i in password'Range loop
-      Update_keys (obj, Character'Pos (password (i)));
+      Update_Keys (obj, Character'Pos (password (i)));
     end loop;
   end Init_Keys;
 
@@ -148,8 +149,8 @@ package body Zip.CRC_Crypto is
     if obj.current_mode = encrypted then
       for i in buf'Range loop
         bc := buf (i);
-        buf (i) := bc xor Crypto_code (obj);
-        Update_keys (obj, bc);  --  Keys are updated with the unencrypted byte
+        buf (i) := bc xor Crypto_Code (obj);
+        Update_Keys (obj, bc);  --  Keys are updated with the unencrypted byte
       end loop;
     end if;
   end Encode;
@@ -157,8 +158,8 @@ package body Zip.CRC_Crypto is
   procedure Decode (obj : in out Crypto_Pack; b : in out Unsigned_8) is
   begin
     if obj.current_mode = encrypted then
-      b := b xor Crypto_code (obj);
-      Update_keys (obj, b);     --  Keys are updated with the unencrypted byte
+      b := b xor Crypto_Code (obj);
+      Update_Keys (obj, b);     --  Keys are updated with the unencrypted byte
     end if;
   end Decode;
 

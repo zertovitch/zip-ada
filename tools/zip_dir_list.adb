@@ -67,8 +67,9 @@ begin
   begin
     Zip.Load (z, n);
   exception
-    when Zip.Archive_open_error =>
-      Put ("Can't open archive [" & n & ']'); raise;
+    when Zip.Archive_Open_Error =>
+      Put ("Can't open archive [" & n & ']');
+      raise;
   end;
   --
   Record_directories (z);
