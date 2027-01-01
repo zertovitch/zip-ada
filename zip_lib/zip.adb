@@ -944,25 +944,26 @@ package body Zip is
   function Image (m : PKZip_Format) return String is
   begin
     case m is
-      when store       => return "Store";
-      when shrink_fmt  => return "Shrink";
-      when reduce_1    => return "Reduce 1";
-      when reduce_2    => return "Reduce 2";
-      when reduce_3    => return "Reduce 3";
-      when reduce_4    => return "Reduce 4";
-      when implode     => return "Implode";
-      when tokenize    => return "Tokenize";
-      when deflate     => return "Deflate";
-      when deflate_64  => return "Deflate64";
-      when bzip2_fmt   => return "BZip2";
-      when lzma_fmt    => return "LZMA";
-      when zstandard   => return "Zstandard";
-      when mp3_recomp  => return "MP3 recompression";
-      when xz_recomp   => return "XZ recompression";
-      when jpeg_recomp => return "JPEG recompression";
-      when wavpack     => return "WAVE recompression";
-      when ppmd        => return "PPMd";
-      when unknown     => return "Unknown";
+      when store            => return "Store";
+      when shrink_fmt       => return "Shrink";
+      when reduce_1         => return "Reduce 1";
+      when reduce_2         => return "Reduce 2";
+      when reduce_3         => return "Reduce 3";
+      when reduce_4         => return "Reduce 4";
+      when implode          => return "Implode";
+      when tokenize         => return "Tokenize";
+      when deflate          => return "Deflate";
+      when deflate_64       => return "Deflate64";
+      when bzip2_fmt        => return "BZip2";
+      when lzma_fmt         => return "LZMA";
+      when wz_deduplication => return "WinZip Deduplication";
+      when zstandard        => return "Zstandard";
+      when mp3_recomp       => return "MP3 recompression";
+      when xz_recomp        => return "XZ recompression";
+      when jpeg_recomp      => return "JPEG recompression";
+      when wavpack          => return "WAVE recompression";
+      when ppmd             => return "PPMd";
+      when unknown          => return "Unknown";
     end case;
   end Image;
 
@@ -984,6 +985,7 @@ package body Zip is
       when deflate_64_code => return deflate_64;
       when bzip2_code      => return bzip2_fmt;
       when lzma_code       => return lzma_fmt;
+      when wz_dedupl_code  => return wz_deduplication;
       when zstandard_code  => return zstandard;
       when mp3_code        => return mp3_recomp;
       when xz_code         => return xz_recomp;

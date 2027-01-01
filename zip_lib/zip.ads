@@ -121,18 +121,19 @@ package Zip is
   --     D : supported by Zip-Ada for decompressing
 
   type PKZip_Format is
-    (store,        --  C, D
-     shrink_fmt,   --  C, D
-     reduce_1,     --  C, D
-     reduce_2,     --  C, D
-     reduce_3,     --  C, D
-     reduce_4,     --  C, D
-     implode,      --     D
+    (store,             --  C, D
+     shrink_fmt,        --  C, D
+     reduce_1,          --  C, D
+     reduce_2,          --  C, D
+     reduce_3,          --  C, D
+     reduce_4,          --  C, D
+     implode,           --     D
      tokenize,
-     deflate,      --  C, D
-     deflate_64,   --     D  -  "Enhanced deflate" or "Deflate64"
-     bzip2_fmt,    --  C, D
-     lzma_fmt,     --  C, D
+     deflate,           --  C, D
+     deflate_64,        --     D  -  "Enhanced deflate" or "Deflate64"
+     bzip2_fmt,         --  C, D
+     lzma_fmt,          --  C, D
+     wz_deduplication,
      zstandard,
      mp3_recomp,
      xz_recomp,
@@ -504,6 +505,7 @@ private
     deflate_64_code   : constant :=  9;
     bzip2_code        : constant := 12;
     lzma_code         : constant := 14;
+    wz_dedupl_code    : constant := 92;
     zstandard_code    : constant := 93;
     mp3_code          : constant := 94;
     xz_code           : constant := 95;
