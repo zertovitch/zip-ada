@@ -57,27 +57,6 @@ package body LZMA.Decoding is
     o.size := new_dictionary_size;
   end Create;
 
-  type Range_Decoder is record
-    width     : UInt32  := 16#FFFF_FFFF#;  --  (*)
-    code      : UInt32  := 0;
-    corrupted : Boolean := False;
-  end record;
-  --  (*) called "range" in LZMA spec and "remaining width" in G.N.N. Martin's
-  --      article about range encoding.
-
-  procedure Init (o : in out Range_Decoder) is
-  begin
-    if Read_Byte /= 0 then
-      o.corrupted := True;
-    end if;
-    for i in 0 .. 3 loop
-      o.code := Shift_Left (o.code, 8) or UInt32 (Read_Byte);
-    end loop;
-    if o.code = o.width then
-      o.corrupted := True;
-    end if;
-  end Init;
-
   procedure Decode_Properties (o : in out LZMA_Decoder_Info; b : Byte_buffer) is
     d : Unsigned := Unsigned (b (b'First));
   begin
@@ -112,44 +91,77 @@ package body LZMA.Decoding is
     use type Data_Bytes_Count;
     out_win : Out_Window;
     --  Local range decoder
-    range_dec : Range_Decoder;
+    range_width : UInt32  := 16#FFFF_FFFF#;
+    range_code  : UInt32  := 0;
+    corrupted   : Boolean := False;
     --  Entire probability model. Maximum lit_prob_index is: 3,145,727.
     probs : All_probabilities (last_lit_prob_index => 16#300# * 2 ** (o.lc + o.lp) - 1);
 
     --  Normalize corresponds to G.N.N. Martin's revised algorithm's adding of
     --  trailing digits - for encoding. Here we decode and know the encoded
     --  data, brought by Read_Byte.
+    procedure Init_Range_Decoder is
+    begin
+      if Read_Byte /= 0 then
+        corrupted := True;
+      end if;
+      for i in 0 .. 3 loop
+        range_code := Shift_Left (range_code, 8) or UInt32 (Read_Byte);
+      end loop;
+      if range_code = range_width then
+        corrupted := True;
+      end if;
+    end Init_Range_Decoder;
+
     procedure Normalize is
     pragma Inline (Normalize);
     begin
       --  Assertion: the width is large enough for the normalization to be needed
       --  once per bit decoding. Worst case: width = 2**24 before; bound = (2**13) * (2**5-1)
       --  new width's (leading binary digit) = 2**17; after normalization: 2**(17+8) = 2**25.
-      if range_dec.width < width_threshold then
-        range_dec.width := Shift_Left (range_dec.width, 8);
-        range_dec.code  := Shift_Left (range_dec.code, 8) or UInt32 (Read_Byte);
+      if range_width < width_threshold then
+        range_width := Shift_Left (range_width, 8);
+        range_code  := Shift_Left (range_code, 8) or UInt32 (Read_Byte);
       end if;
     end Normalize;
 
     procedure Decode_Bit (prob : in out CProb; symbol : out Unsigned) is
     pragma Inline (Decode_Bit);
       cur_prob : constant CProb := prob;  --  Local copy
-      bound : constant UInt32 := Shift_Right (range_dec.width, probability_model_bits) * UInt32 (cur_prob);
+      bound : constant UInt32 := Shift_Right (range_width, probability_model_bits) * UInt32 (cur_prob);
       --  See encoder for explanations about the maths.
     begin
-      if range_dec.code < bound then
+      if range_code < bound then
         prob := cur_prob + Shift_Right (probability_model_count - cur_prob, probability_change_bits);
-        range_dec.width := bound;
+        range_width := bound;
         Normalize;
         symbol := 0;
       else
         prob := cur_prob - Shift_Right (cur_prob, probability_change_bits);
-        range_dec.code  := range_dec.code - bound;
-        range_dec.width := range_dec.width - bound;
+        range_code  := range_code - bound;
+        range_width := range_width - bound;
         Normalize;
         symbol := 1;
       end if;
     end Decode_Bit;
+
+    --  Same as Decode_Bit, without data-dependent jumps.
+    procedure Decode_Tree_Bit (prob : in out CProb; m : in out Unsigned) is
+    pragma Inline (Decode_Tree_Bit);
+      cur_prob : constant UInt32 := UInt32 (prob);
+      bound : constant UInt32 := Shift_Right (range_width, probability_model_bits) * cur_prob;
+      bit  : constant UInt32 := Boolean'Pos (range_code >= bound);
+      mask : constant UInt32 := 0 - bit;  --  All zeros or all ones
+    begin
+      prob := CProb (
+        cur_prob
+        + (Shift_Right (probability_model_count - cur_prob, probability_change_bits) and not mask)
+        - (Shift_Right (cur_prob, probability_change_bits) and mask));
+      range_code  := range_code - (bound and mask);
+      range_width := (bound and not mask) or ((range_width - bound) and mask);
+      m := 2 * m + Unsigned (bit);
+      Normalize;
+    end Decode_Tree_Bit;
 
     function Is_Empty return Boolean is
     pragma Inline (Is_Empty);
@@ -196,7 +208,6 @@ package body LZMA.Decoding is
       symbol       : Unsigned := 1;
       lit_state    : Integer;
       probs_idx    : Integer;
-      bit_nomatch  : Unsigned;
     begin
       if is_unpack_size_defined and then o.unpackSize = 0 then
         raise LZMA_Error with "Decoded data will exceed expected data size (Process_Literal)";
@@ -213,8 +224,7 @@ package body LZMA.Decoding is
       probs_idx := 16#300# * lit_state;
       if state < 7 then
         loop
-          Decode_Bit (probs.lit (probs_idx + Integer (symbol)), bit_nomatch);
-          symbol := (2 * symbol) or bit_nomatch;
+          Decode_Tree_Bit (probs.lit (probs_idx + Integer (symbol)), symbol);
           exit when symbol >= 16#100#;
         end loop;
       else
@@ -259,7 +269,7 @@ package body LZMA.Decoding is
     function Is_Finished_OK return Boolean is
     pragma Inline (Is_Finished_OK);
     begin
-      return range_dec.code = 0;
+      return range_code = 0;
     end Is_Finished_OK;
 
     type DL_Return_Code is (Normal, End_Of_Stream);
@@ -273,12 +283,10 @@ package body LZMA.Decoding is
         m        :    out Unsigned)
       is
       pragma Inline (Bit_Tree_Decode);
-        a_bit : Unsigned;
       begin
         m := 1;
         for count in reverse 1 .. num_bits loop
-          Decode_Bit (prob (Integer (m) + prob'First), a_bit);
-          m := 2 * m + a_bit;
+          Decode_Tree_Bit (prob (Integer (m) + prob'First), m);
         end loop;
         m := m - 2**num_bits;
       end Bit_Tree_Decode;
@@ -359,12 +367,12 @@ package body LZMA.Decoding is
         begin
           decode_direct := 0;
           for count in reverse 1 .. num_bits loop
-            range_dec.width := Shift_Right (range_dec.width, 1);
-            range_dec.code := range_dec.code - range_dec.width;
-            t := -Shift_Right (range_dec.code, 31);
-            range_dec.code := range_dec.code + (range_dec.width and t);
-            if range_dec.code = range_dec.width then
-              range_dec.corrupted := True;
+            range_width := Shift_Right (range_width, 1);
+            range_code := range_code - range_width;
+            t := -Shift_Right (range_code, 31);
+            range_code := range_code + (range_width and t);
+            if range_code = range_width then
+              corrupted := True;
             end if;
             Normalize;
             decode_direct := decode_direct + decode_direct + t + 1;
@@ -543,7 +551,7 @@ package body LZMA.Decoding is
     procedure Full_Decoding is
     begin
       Create (out_win, o.dictionary_size);
-      Init (range_dec);
+      Init_Range_Decoder;
       loop
         if o.unpackSize = 0
           and then Is_Finished_OK
@@ -574,7 +582,7 @@ package body LZMA.Decoding is
       procedure Dispose is new Ada.Unchecked_Deallocation (Byte_buffer, p_Byte_buffer);
     begin
       Dispose (out_win.buf);
-      o.range_dec_corrupted := range_dec.corrupted;
+      o.range_dec_corrupted := corrupted;
     end Finalize;
 
   begin
