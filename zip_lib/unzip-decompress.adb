@@ -1600,7 +1600,7 @@ package body UnZip.Decompress is
           end_of_block_reached := False;
           UnZ_IO.Bit_buffer.Get_State (bits, count);
 
-          while pos <= last_pos and then idx < wsize - (max_match + 2) loop
+          while pos <= last_pos and then idx < wsize - (max_match + 3) loop
             Refill;
             Decode_Fast (Tl, Bl, e);
             if e.op = literal_symbol then
@@ -1608,7 +1608,11 @@ package body UnZip.Decompress is
               Decode_Fast (Tl, Bl, e);  --  At least 41 bits are left
               if e.op = literal_symbol then
                 Put_Literal;
-                goto Next_Symbol;
+                Decode_Fast (Tl, Bl, e);  --  At least 26 bits are left
+                if e.op = literal_symbol then
+                  Put_Literal;
+                  goto Next_Symbol;
+                end if;
               end if;
               Refill;  --  A length and distance may need more bits than what is left.
             end if;

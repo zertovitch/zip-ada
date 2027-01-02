@@ -5,6 +5,7 @@ Latest changes (-!- marks an improvement which brings an incompatibility)
   - Added Zstandard (Zip subformat 93) decompression - work 100% AI by Claude Sonnet 5.6 medium
   - Implemented an optimized CRC calculation - work 100% AI by Claude Sonnet 5.6 medium
   - Optimized LZMA decoder - work 100% AI by Claude Sonnet 5.6 medium
+  - Optimized Deflate decoder - work 100% AI by Claude Sonnet 5.6 medium
 
 * Changes in '63', 29-Dec-2026 [rev. 1107]:
   - Added PPMd, variant I, revision 1 ("PPMd8") (Zip subformat 98) compression
