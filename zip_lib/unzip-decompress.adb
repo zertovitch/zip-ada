@@ -1579,7 +1579,7 @@ package body UnZip.Decompress is
           procedure Decode_Fast
             (table : in Decoding_Table; root : in Natural; result : out Table_Entry)
           is
-            pragma Inline (Decode_Fast);
+            pragma Inline_Always (Decode_Fast);
           begin
             result := table (Peek (root));
             if result.op >= sub_table then
