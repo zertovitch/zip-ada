@@ -394,7 +394,7 @@ package Zip is
   -----------------------------------------------------------------
 
   version   : constant String := "64, preview 2";
-  reference : constant String := "01-Jan-2027";
+  reference : constant String := "02-Jan-2027";
   --  Hopefully the latest version can be acquired from one of those URLs:
   web       : constant String := "https://unzip-ada.sourceforge.io/";
   web2      : constant String := "https://sourceforge.net/projects/unzip-ada/";

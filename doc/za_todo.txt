@@ -1,5 +1,3 @@
-- Remove access types in UnZip.Decompress.Huffman; replace by fixed tables.
-
 - LZMA.Encoding & Zip.Compress.LZMA_E: tune performance with well
      placed Inline pragmata
 
@@ -19,6 +17,7 @@
       structured after the already existing LZMA, LZMA.Decoding, LZMA.Encoding.
       This could be used by at least two projects: the Zip-Ada project and
       the Zada project (an implementation of zlib fully in Ada).
+      NB: for the latter, there is now https://github.com/jrcarter/Z_Compression/
 
 - more profiling - see prof_za.cmd and test/prof.cmd
 

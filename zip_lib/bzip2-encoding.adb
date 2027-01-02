@@ -36,15 +36,6 @@
 --  To do:
 --  -----
 --
---    - BWT performance: consider a specialized sorting algorithm to solve the
---        slowness of compressing very redundant data.
---        For seeing the issue: try compressing a text with 50000 lines of the
---        same short text, and see what happens.
---    - BWT performance: consider Suffix-Array-Induced-Sorting.
---        See the Suffix_Arrays package in ./extras and
---            https://github.com/dsnet/compress/blob/master/bzip2/bwt.go
---            https://sites.google.com/site/yuta256/sais
---        Note that J. Seward kept a sorting algorithm.
 --    - Recursive splitting as in EncodeBlock2 in
 --        7-Zip's BZip2Encoder.cpp.
 --    - Use tasking to parallelize the block compression jobs for
@@ -75,7 +66,8 @@
 --        This method is used by the original BZip2 program.
 --        Removed from code on 2025-02-08.
 
-with BZip2.Buffers;
+with BZip2.Block_Sorting,
+     BZip2.Buffers;
 with Data_Segmentation;
 with Huffman.Encoding.Length_Limited_Coding;
 
@@ -217,67 +209,11 @@ package body BZip2.Encoding is
       bwt_index : Natural_32 := 0;  --  0-based.
 
       procedure BWT is
-
-        subtype Offset_Range is Integer_32 range 0 .. rle_1_block_size - 1;
-
-        type Offset_Table is array (Offset_Range) of Offset_Range;
-        type Offset_Table_Access is access Offset_Table;
-
-        procedure Unchecked_Free is new Ada.Unchecked_Deallocation (Offset_Table, Offset_Table_Access);
-
-        --  Compare the message, rotated with two different offsets.
-        function Lexicographically_Smaller (left, right : Offset_Range) return Boolean with Inline is
-          il, ir : Integer_32;
-          l, r : Byte;
-        begin
-          pragma Assert (rle_1_data'First = 1);
-          il := 1 + (if left  = 0 then 0 else rle_1_block_size - left);
-          ir := 1 + (if right = 0 then 0 else rle_1_block_size - right);
-          for i in Offset_Range loop
-            l := rle_1_data (il);
-            r := rle_1_data (ir);
-            if l < r then
-              return True;
-            elsif l > r then
-              return False;
-            end if;
-            il := il + 1;
-            if il > rle_1_block_size then
-              il := 1;
-            end if;
-            ir := ir + 1;
-            if ir > rle_1_block_size then
-              ir := 1;
-            end if;
-          end loop;
-          --  Equality in contents.
-          return left < right;  --  Ensures stable sorting.
-        end Lexicographically_Smaller;
-
-        procedure Offset_Sort is new Ada.Containers.Generic_Constrained_Array_Sort
-          (Index_Type   => Offset_Range,
-           Element_Type => Offset_Range,
-           Array_Type   => Offset_Table,
-           "<"          => Lexicographically_Smaller);
-
-         offset : Offset_Table_Access := new Offset_Table;
-
       begin
-        for i in Offset_Range loop
-          offset (i) := i;
-        end loop;
-
-        Offset_Sort (offset.all);  --  <--- The BW Transform is done here.
-
         bwt_data := new Buffers.Buffer_Array (1 .. rle_1_block_size);
-        for i in Offset_Range loop
-          --  Copy last column of the matrix into transformed message:
-          bwt_data (1 + i) := rle_1_data (1 + (rle_1_block_size - 1 - offset (i)) mod rle_1_block_size);
-          if offset (i) = 0 then
-            --  Found the row index of the original message.
-            bwt_index := i;
-          end if;
-        end loop;
+
+        --  The BW Transform is done here.
+        Block_Sorting.Transform (rle_1_data (1 .. rle_1_block_size), bwt_data.all, bwt_index);
 
         if verbosity_level >= super_detailed then
           if rle_1_block_size = 0 then
@@ -287,12 +223,7 @@ package body BZip2.Encoding is
             Trace ("BWT index:" & bwt_index'Image, super_detailed);
           end if;
         end if;
-        Unchecked_Free (offset);
         Buffers.Unchecked_Free (rle_1_data);
-      exception
-        when others =>
-          Unchecked_Free (offset);
-          raise;
       end BWT;
 
       ----------------------------------------------------
